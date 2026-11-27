@@ -15,7 +15,6 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 def load_gold(client: Client) -> pd.DataFrame:
-    client = create_supabase_client()
     rows = fetch_gold_records(client)
     logger.info(f"{len(rows)} rows fetched from gold table")
     return pd.DataFrame(
