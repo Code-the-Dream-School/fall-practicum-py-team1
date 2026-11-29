@@ -8,13 +8,12 @@ import pipeline
 from pipeline.extract.extract import load_raw, extract, RawRecord
 
 def test_curret_load_raw(good_payload):
-    coords = good_payload.get("coord")
     ls = good_payload.get("list")[0]
     aqi = ls.get("main").get("aqi")
-    assert load_raw("Fremont", good_payload) == [RawRecord(
+    assert load_raw("Fremont", good_payload, 1, 2) == [RawRecord(
         "Fremont",
-        coords.get("lat"),
-        coords.get("lon"),
+        1,
+        2,
         ls.get("dt"),
         aqi,
         **ls["components"]
@@ -22,22 +21,21 @@ def test_curret_load_raw(good_payload):
 
 def test_history_load_raw(good_history_payload):
     raws = []
-    coords = good_history_payload.get("coord")
     ls = good_history_payload.get("list")
     for l in ls:
         aqi = l.get("main").get("aqi")
         raws.append(
             RawRecord(
                 "Fremont",
-                coords.get("lat"),
-                coords.get("lon"),
+                1,
+                2,
                 l.get("dt"),
                 aqi,
                 **l["components"]
             )
         )
-    assert load_raw("Fremont", good_history_payload) == raws
-
+    assert load_raw("Fremont", good_history_payload, 1, 2) == raws
+    
 def make_response(json_data=None, status=200):
     resp = Mock()
     resp.status_code = status
@@ -56,7 +54,7 @@ def test_extract_current(good_payload, scripted_get, monkeypatch):
     get = scripted_get(make_response(good_payload))
     results = extract('current', http_get=get)
     assert len(results) == 1
-    assert results[0] == load_raw("Fremont", good_payload)[0]
+    assert results[0] == load_raw("Fremont", good_payload, 1, 2)[0]
 
 def test_extract_history(good_history_payload, scripted_get, monkeypatch):
     monkeypatch.setenv("OPENWEATHER_API_KEY", "fake")
@@ -71,7 +69,7 @@ def test_extract_history(good_history_payload, scripted_get, monkeypatch):
                       start_ts=datetime.strptime("2026-01-01", "%Y-%m-%d").astimezone(timezone.utc),
                       end_ts=datetime.strptime("2026-01-01", "%Y-%m-%d").astimezone(timezone.utc))
     assert len(results) == 25
-    assert results == load_raw("Fremont", good_history_payload)
+    assert results == load_raw("Fremont", good_history_payload, 1, 2)
 
 @pytest.mark.parametrize("fake_output, should_log", [
     (["temp missing"], True),

@@ -30,20 +30,25 @@ class RawRecord:
     pm10: float | None = None
     nh3: float | None = None
 
-def load_raw(city: str, payload: dict) -> list[RawRecord]:
+def load_raw(
+    city: str,
+    payload: dict,
+    lat: float,
+    lon: float
+) -> list[RawRecord]:
     """
     Load the given payload from a single city into RawRecord lists ready for upserting to database.
 
     Args:
         city: Name of the city, not a primary key.
         payload: The parsed JSON response from `fetch_air_pollution()`.
+        lat and lon are the configured city coordinates.
         warnings: List of warnings from `fetch_air_pollution()`, will depreciate in the next iteration.
 
     Returns:
         A list RawRecord dataclass ready for upserting into database.
     """
     raw_records = []
-    coord = payload.get('coord', {})
     ls = payload.get('list', {})
     for entry in ls:
         main = entry.get('main', {})
@@ -52,8 +57,8 @@ def load_raw(city: str, payload: dict) -> list[RawRecord]:
         raw_records.append(
             RawRecord(
                 city=city,
-                lat=coord.get('lat'),
-                lon=coord.get('lon'),
+                lat=lat,
+                lon=lon,
                 dt=dt,
                 aqi=main.get('aqi'),
                 co=comp.get('co'),
@@ -120,7 +125,7 @@ def extract(
             logger = logging.getLogger(__name__)
             warning = validator(results)
             warnings.extend(warning if warning else [])
-            raw_records.extend(load_raw(city, results))            
+            raw_records.extend(load_raw(city, results, lat, lon))      
             rows_processed = len(raw_records)
         status = "success"
         if warnings:
