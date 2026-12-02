@@ -12,10 +12,10 @@
    and the plan is to read secrets from SSM (see Section 4).
 
 - **SSM Parameter Store parameters**: the planned home for secrets read by the Lambda handler.
-  Ticket: SCRUM-34 / SCRUM-35 | Owner: TBD | Status: parameter names and creator TBD
+  Ticket: SCRUM-34 (the ticket asks for secrets in SSM) | Owner: Reading (per the ticket, confirm) | Status: no parameters confirmed yet; SCRUM-34 is still To Do in Jira; names TBD
 
 - **IAM user/role (limited) and Budgets alert**: day-to-day access without root, and a spend warning.
-  Ticket: SCRUM-34 | Owner: Reading | Status: in progress (confirm)
+  Ticket: SCRUM-34 | Owner: Reading | Status: SCRUM-34 is still To Do in Jira (confirm what is done)
 
 - **Lambda handler and packaging**: the handler is `services/pipeline/src/pipeline/lambda_handler.py`. It is packaged as a container image with   `Dockerfile.lambda` and `requirements-lambda.txt` at the repo root.
   Ticket: SCRUM-35 | Owner: Priya | Status: in progress (config loading changes planned, see Section 4)
@@ -30,13 +30,13 @@
 Ticket: SCRUM-36 | Owner: Natalia (created) | Status: created; read access to the pipeline's config to be added
 
 - **EventBridge schedule and CloudWatch logs**: runs the Lambda on a schedule and keeps logs of each run.
-  Ticket: SCRUM-40 | Owner: TBD (not assigned) | Status: not started
+  Ticket: SCRUM-40 | Owner: Natalia | Status: in progress in Jira; it depends on the ingest Lambda being deployed (confirm what is being scheduled)
 
 - **A basic CloudWatch alarm**: alerts the team when the Lambda reports errors.
-  Ticket: SCRUM-39 | Owner: TBD (not assigned) | Status: not started
+  Ticket: SCRUM-39 | Owner: unassigned | Status: To Do in Jira
 
 - **LLM enrichment as a second Lambda**: (existing function `city-air-tracker-lambda`, which appears to be this one, confirm): runs LLM enrichment. Zip package, Python 3.12, handler `lambda_function.lambda_handler`, 1024 MB memory, 15 minute timeout, its own role, and environment variables named OPENAI_API_KEY, OPENAI_MODEL, SUPABASE_KEY and SUPABASE_URL.
-  Ticket: SCRUM-38 | Owner: Natalia | Status: exists, details to confirm
+  Ticket: SCRUM-38 | Owner: Natalia | Status: in review in Jira; the function exists, details to confirm
 
 - **GitHub Actions workflow**: deploys on merge to main.
   Ticket: not assigned | Owner: TBD | Status: not started
@@ -140,4 +140,6 @@ The team is deciding between
 - `logging.basicConfig` may hide INFO logs in Lambda. Check after the first run.
 - The README does not document how to run the pipeline locally.
 - `.gitignore` has no `*.zip` rule, so a zip could be committed by accident. `.env.*` is ignored, which would also hide a `.env.example` file unless an exception (`!.env.example`) is added.
-- Sprint 4 ended 2026-11-25. Confirm how unfinished tickets carry over.
+- Sprint 4 ended 2026-11-25, and these tickets are still listed in Sprint 4 in Jira. Confirm how unfinished tickets carry over.
+
+- **Other Sprint 4 tickets in review** (SCRUM-8 API cache, SCRUM-27 orchestrated flow, SCRUM-29 ML classifier): the current Lambda handler does not call them. Confirm whether any of them should be part of the deployed pipeline.
