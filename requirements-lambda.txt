@@ -4,3 +4,4 @@ psycopg[binary]>=3.2,<4
 numpy>=2.0,<2.4
 pandas>=2.2,<3
 supabase>=2.0,<3
+boto3

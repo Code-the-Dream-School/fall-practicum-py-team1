@@ -1,5 +1,6 @@
 import logging
 
+from core.settings import load_configuration
 from pipeline.extract.extract import extract
 from pipeline.load.raw import load_raw as load_raw_to_db
 from pipeline.transform.raw_to_gold import transform, load_gold
@@ -33,14 +34,20 @@ def lambda_handler(event, context):
         "records_submitted_to_gold": 0,
     }
 
-    current_stage = "initialization"
-
-    logger.info(
-        "Starting City Air Tracker pipeline. Request ID: %s",
-        request_id,
-    )
+    current_stage = "configuration_loading"
 
     try:
+        logger.info("Loading application configuration.")
+        load_configuration()
+        logger.info("Application configuration loaded successfully.")
+
+        current_stage = "initialization"
+
+        logger.info(
+            "Starting City Air Tracker pipeline. Request ID: %s",
+            request_id,
+        )
+
         # 1. Extract data from OpenWeather
         current_stage = "extraction"
         logger.info("Starting extraction stage.")

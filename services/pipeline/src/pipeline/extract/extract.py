@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from pipeline.extract.config import get_api_key, build_time_window
 from typing import Literal, Callable
-from dotenv import load_dotenv
 from pipeline.extract.locations import load_locations
 from pipeline.extract.fetch import fetch_air_pollution, validate_payload
 from dataclasses import dataclass
@@ -102,7 +101,6 @@ def extract(
     # Main function body
     try:
         raw_records = []
-        load_dotenv()
         api_key = get_api_key()
         locations = load_locations()
         warnings = []
@@ -149,7 +147,9 @@ def extract(
             logger.exception("Could not save run record to database")
 
 if __name__ == "__main__":
-    load_dotenv()
+    from core.settings import load_configuration
+    load_configuration()
+
     print("=" * 25)
     print("Test current call")
     print("=" * 25)
