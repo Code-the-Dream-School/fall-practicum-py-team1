@@ -65,7 +65,7 @@ def load_configuration() -> None:
     for target_variable, parameter_variable in ssm_variables.items():
 
         # Get the SSM parameter path from Lambda environment.
-        parameter_name = os.getenv[parameter_variable]
+        parameter_name = os.environ[parameter_variable]
 
         # Retrieve the secret from SSM.
         response = ssm.get_parameter(
