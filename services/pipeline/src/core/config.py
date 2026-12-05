@@ -1,25 +1,3 @@
-from pathlib import Path
-from dotenv import load_dotenv
-
-# --------------------------------------------------
-# Configuration
-# --------------------------------------------------
-
-BASE_DIR = Path(__file__).resolve().parent
-
-PROJECT_ROOT = next(
-    (
-        parent
-        for parent in BASE_DIR.parents
-        if (parent / ".env").is_file()
-    ),
-    None,
-)
-
-if PROJECT_ROOT is not None:
-    load_dotenv(PROJECT_ROOT / ".env")
-
-
 RAW_TABLE = "air_pollution_raw"
 LOCATIONS_TABLE = "locations"
 GOLD_TABLE = "air_pollution_gold"

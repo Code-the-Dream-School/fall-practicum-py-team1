@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from pipeline.extract.config import get_api_key, build_time_window
 from typing import Literal, Callable
-from dotenv import load_dotenv
 from pipeline.extract.locations import load_locations
 from pipeline.extract.fetch import fetch_air_pollution, validate_payload
 from dataclasses import dataclass
@@ -30,20 +29,25 @@ class RawRecord:
     pm10: float | None = None
     nh3: float | None = None
 
-def load_raw(city: str, payload: dict) -> list[RawRecord]:
+def load_raw(
+    city: str,
+    payload: dict,
+    lat: float,
+    lon: float
+) -> list[RawRecord]:
     """
     Load the given payload from a single city into RawRecord lists ready for upserting to database.
 
     Args:
         city: Name of the city, not a primary key.
         payload: The parsed JSON response from `fetch_air_pollution()`.
+        lat and lon are the configured city coordinates.
         warnings: List of warnings from `fetch_air_pollution()`, will depreciate in the next iteration.
 
     Returns:
         A list RawRecord dataclass ready for upserting into database.
     """
     raw_records = []
-    coord = payload.get('coord', {})
     ls = payload.get('list', {})
     for entry in ls:
         main = entry.get('main', {})
@@ -52,8 +56,8 @@ def load_raw(city: str, payload: dict) -> list[RawRecord]:
         raw_records.append(
             RawRecord(
                 city=city,
-                lat=coord.get('lat'),
-                lon=coord.get('lon'),
+                lat=lat,
+                lon=lon,
                 dt=dt,
                 aqi=main.get('aqi'),
                 co=comp.get('co'),
@@ -97,7 +101,6 @@ def extract(
     # Main function body
     try:
         raw_records = []
-        load_dotenv()
         api_key = get_api_key()
         locations = load_locations()
         warnings = []
@@ -120,7 +123,7 @@ def extract(
             logger = logging.getLogger(__name__)
             warning = validator(results)
             warnings.extend(warning if warning else [])
-            raw_records.extend(load_raw(city, results))            
+            raw_records.extend(load_raw(city, results, lat, lon))      
             rows_processed = len(raw_records)
         status = "success"
         if warnings:
@@ -144,7 +147,9 @@ def extract(
             logger.exception("Could not save run record to database")
 
 if __name__ == "__main__":
-    load_dotenv()
+    from core.settings import load_configuration
+    load_configuration()
+
     print("=" * 25)
     print("Test current call")
     print("=" * 25)
