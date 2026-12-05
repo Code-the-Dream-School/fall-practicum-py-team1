@@ -80,7 +80,8 @@ def extract(
         ) -> list[RawRecord]:
     """
     Full extract pipeline to fetch response from API to uploadable RawRecord class.
-    Checks the Supabase 'raw_air_quality_cache' to prevent redundant OpenWeather API calls.
+    Checks the Supabase 'raw_air_quality_cache' to prevent redundant OpenWeather API calls,
+    and trims wider cached responses down to the requested [start_ts, end_ts] window.
 
     Args:
         kind: 'current' or 'history' for different air pollution data.
@@ -153,7 +154,17 @@ def extract(
                     
                     if cache_response.data:
                         logger.info(f"CACHE HIT: Returning cached data for {city}")
-                        results = cache_response.data[0]["raw_response"]
+                        cached_payload = cache_response.data[0]["raw_response"]
+                        if start_ts is not None and end_ts is not None and isinstance(cached_payload, dict):
+                            start_epoch = int(start_ts) if isinstance(start_ts, (int, float)) else int(start_ts.timestamp())
+                            end_epoch = int(end_ts) if isinstance(end_ts, (int, float)) else int(end_ts.timestamp())
+                            filtered_list = [
+                                entry for entry in (cached_payload.get("list") or [])
+                                if entry.get("dt") is not None and start_epoch <= entry["dt"] <= end_epoch
+                            ]
+                            results = {**cached_payload, "list": filtered_list}
+                        else:
+                            results = cached_payload
                 except Exception as e:
                     logger.warning(f"Cache check failed, proceeding to API call. Error: {e}")
             
@@ -184,7 +195,7 @@ def extract(
                         supabase.table("raw_air_quality_cache").insert(cache_payload).execute()
                         logger.info(f"Successfully cached new data for {city}")
                     except Exception as e:
-                         logger.warning(f"Failed to save to cache for {city}: {e}")
+                        logger.warning(f"Failed to save to cache for {city}: {e}")
 
             warning = validator(results)
             warnings.extend(warning if warning else [])
