@@ -1,7 +1,7 @@
 # Deployment notes and runtime configuration
 
 **AWS region:** us-east-2 (Ohio)
-*Last updated: 2026-12-03*
+*Last updated: 2026-12-06*
 
 > Rule for this doc: list secret and variable **names** only. Never paste a value.
 
@@ -11,8 +11,11 @@
   Ticket: SCRUM-34 | Owner: Reading | Status: created. The handler does not read it today,
    and the plan is to read secrets from SSM (see Section 4).
 
-- **SSM Parameter Store parameters**: the planned home for secrets read by the Lambda handler.
-  Ticket: SCRUM-34 (the ticket asks for secrets in SSM) | Owner: Reading (per the ticket, confirm) | Status: no parameters confirmed yet; SCRUM-34 is still To Do in Jira; names TBD
+- **SSM Parameter Store parameters**: stores the ingestion Lambda's secrets as SecureString parameters.
+  Ticket: SCRUM-36 | Owner: Sid | Status: three parameters configured and successfully retrieved by the deployed Lambda:
+  `/city-air-tracker/ingest/OPENWEATHER_API_KEY`,
+  `/city-air-tracker/ingest/SUPABASE_KEY`,
+  `/city-air-tracker/ingest/SUPABASE_DB_PASSWORD`.
 
 - **IAM user/role (limited) and Budgets alert**: day-to-day access without root, and a spend warning.
   Ticket: SCRUM-34 | Owner: Reading | Status: SCRUM-34 is still To Do in Jira (confirm what is done)
@@ -23,14 +26,14 @@
 - **ECR repository `fall-practicum-py-team1`**: stores container images for Lambda. The team has been using this repository
   Ticket: none | Owner: TBD (confirm) | Status: implementation completed and pushed to `feature/SCRUM-35-lambda-handler`; shared configuration loader added in `core/settings.py`. A small `os.getenv` issue was identified during review, and Priya confirmed the correction and will push an update.
 
-- **Ingest Lambda Deployed**: (planned name `city-air-tracker-ingest`): runs extract, load_raw and transform from the container image.
-  Ticket: SCRUM-36 | Owner: Sid | Status: deployment documentation updated; Priya's SCRUM-35 configuration changes merged locally into the SCRUM-36 branch; Docker image rebuild and AWS deployment are pending configuration verification and ECR access
+- **Ingest Lambda Deployed**: `city-air-tracker-ingest-lambda` runs extraction, Raw loading and Gold transformation from a Docker container image.
+  Ticket: SCRUM-36 | Owner: Sid | Status: successfully deployed and manually tested in AWS us-east-2 on December 6, 2026. Container image: `674576982056.dkr.ecr.us-east-2.amazonaws.com/fall-practicum-py-team1:ingest-2ce9e88`. Two successful manual executions verified the pipeline.
 
-- **IAM execution role `city-air-tracker-ingest-lambda-role`**: the role the ingest Lambda runs as. It has the AWS-managed AWSLambdaBasicExecutionRole policy (CloudWatch logging) and a Lambda service trust relationship.
-Ticket: SCRUM-36 | Owner: Natalia (created) | Status: created; SSM read access for `/city-air-tracker/ingest/*` still needs to be added and verified.
+- **IAM execution role `city-air-tracker-ingest-lambda-role`**: dedicated execution role for the container-based ingest Lambda. It has the AWS-managed `AWSLambdaBasicExecutionRole` policy for CloudWatch logging and the inline policy `CityAirTrackerReadIngestParameters` for retrieving the three ingestion parameters from SSM.
+Ticket: SCRUM-36 | Owner: Natalia | Deployment configuration: Sid | Status: configured and verified through successful Lambda executions. The SSM policy grants access to the required ingestion parameters.
 
-- **EventBridge schedule and CloudWatch logs**: runs the Lambda on a schedule and keeps logs of each run.
-  Ticket: SCRUM-40 | Owner: Natalia | Status: in progress in Jira; it depends on the ingest Lambda being deployed (confirm what is being scheduled)
+- **EventBridge schedule and CloudWatch logs**: EventBridge provides scheduled invocation of the ingest Lambda, while CloudWatch retains execution logs.
+  Ticket: SCRUM-40 | Owner: Natalia | Status: implementation completed and in review in Jira. Automatic invocation verification remains to be confirmed.
 
 - **A basic CloudWatch alarm**: alerts the team when the Lambda reports errors.
   Ticket: SCRUM-39 | Owner: unassigned | Status: To Do in Jira
@@ -41,11 +44,12 @@ Ticket: SCRUM-36 | Owner: Natalia (created) | Status: created; SSM read access f
 - **GitHub Actions workflow**: deploys on merge to main.
   Ticket: not assigned | Owner: TBD | Status: not started
 
-### Planned Lambda permissions (least privilege, confirm at deploy)
+### Configured Lambda permissions (least privilege review recommended)
 
-- Write logs to CloudWatch (the basic Lambda execution permission)
-- Read only this pipeline's secrets: `ssm:GetParameter` on the pipeline's SSM parameter path (plus decrypt access if the parameters use a custom key). If the team chooses Secrets Manager instead: `secretsmanager:GetSecretValue` on `production/supabase/database-*` (the `-*` is needed because AWS adds a random suffix to the ARN).
-- Nothing else
+- `logs`: CloudWatch logging through the AWS-managed `AWSLambdaBasicExecutionRole` policy.
+- `ssm:GetParameter`: read access to the three ingestion parameters under `/city-air-tracker/ingest/`.
+- `kms:Decrypt`: required only if the SecureString parameters use a customer-managed KMS key. Confirm the encryption key configuration.
+- No additional permissions should be granted unless required by the ingestion pipeline.
 
 
 
@@ -79,7 +83,7 @@ The Lambda environment variables used to identify SSM parameter paths are:
 
 These variables contain parameter paths, not secret values. The shared configuration loader retrieves the corresponding SecureString values from SSM and makes them available to the existing pipeline code.
 
-The three SSM parameters are agreed names but their creation and access permissions are not yet confirmed.
+The three SSM SecureString parameters have been created in AWS and successfully retrieved by the deployed ingest Lambda. The Lambda execution role has the required SSM read permissions.
 
 Not needed by the ingest Lambda: OPENAI_API_KEY and OPENAI_MODEL (enrichment Lambda only).
 
@@ -95,7 +99,7 @@ The extract stage also writes a run record to Supabase (`log_run.py`), so Supaba
 
 **How it starts**
 - Local: `run_pipeline.py` in `services/pipeline` (calls `pipeline.cli`)
-- Cloud: `lambda_handler`, by manual invoke now and EventBridge later. The handler name is set by the Dockerfile as `pipeline.lambda_handler.lambda_handler`.
+- Cloud: `lambda_handler`, invoked manually through AWS CLI. EventBridge scheduling is tracked separately under SCRUM-40 and is currently in review. The handler is set by the Dockerfile as `pipeline.lambda_handler.lambda_handler`.
 
 **Libraries**
 - Local: the full `requirements.txt` (17 libraries)
@@ -117,7 +121,7 @@ Build from the repo root (Windows PowerShell or Mac Terminal, same command, one 
 - `--provenance=false` stops newer Docker versions from adding extra metadata that Lambda can reject.
 - Quick check that the code loads in the image (no secrets needed):
   `docker run --rm --entrypoint python city-air-tracker-ingest -c "import pipeline.lambda_handler; print('imports ok')"`
-- Pushing to ECR needs the AWS CLI logged in to the team account and permission to push. Create the function from the pushed image with package type Container image and architecture x86_64.
+- Pushing to ECR requires AWS CLI authentication to the team account and permission to push. For SCRUM-36, the image was pushed to `674576982056.dkr.ecr.us-east-2.amazonaws.com/fall-practicum-py-team1:ingest-2ce9e88`. The Lambda function was deployed using this image with package type Container image and architecture x86_64.
 - Rebuild and push again after any change to the handler or other code, because the code is copied into the image.
 
 
@@ -125,39 +129,57 @@ Build from the repo root (Windows PowerShell or Mac Terminal, same command, one 
 
 A zip also works as a fallback. Install the libraries with Linux options so they run on Lambda (`pip install -r <requirements file> --target build --platform manylinux2014_x86_64 --python-version 3.12 --implementation cp --only-binary=:all: --upgrade`), copy the contents of `src` (not the folder itself) into `build` so `core/` and `pipeline/` sit at the top, and zip it with Python (`shutil.make_archive`) rather than PowerShell's `Compress-Archive`, which can write backslash paths that break on Lambda. A zip over 50 MB must be uploaded through S3. The Python version must match the function's runtime.
 
-### Lambda settings to decide at deploy
+### Lambda runtime configuration (deployed)
 
-- Runtime and Python version: 3.12 (from the base image), final confirmation with Priya
-- Architecture: x86_64
-- Timeout: proposed 5 minutes. The default is 3 seconds, which is too short for an API call plus database writes. The enrichment Lambda uses 15 minutes (the maximum). The proposed setting has not yet been validated in AWS.
-- Memory: proposed 512 MB, to be adjusted after testing. The enrichment Lambda uses 1024 MB, and pandas is memory heavy.
+Package type: Container image
+Function name: city-air-tracker-ingest-lambda
+Python version: 3.12
+Architecture: x86_64
+AWS region: us-east-2 (Ohio)
+Memory: 1024 MB
+Timeout: 900 seconds (15 minutes)
+Container image: 674576982056.dkr.ecr.us-east-2.amazonaws.com/fall-practicum-py-team1:ingest-2ce9e88
+Execution role: city-air-tracker-ingest-lambda-role
+
+The deployed configuration was manually tested successfully. An observed execution took approximately 73 seconds and used a maximum of 644 MB of memory.
+These settings may be adjusted following future performance testing.
+
 
 ## 4. Known issues and open questions
 
-- **SSM vs Secrets Manager:** SCRUM-35 now uses AWS SSM Parameter Store for the ingest Lambda secrets. The three SSM parameter paths have been agreed with Priya. The existing Secrets Manager secret `production/supabase/database` was created under SCRUM-34, but whether it is still needed for other project components must be confirmed with the team. SSM parameter creation and Lambda role permissions are still pending.
+- **SSM vs Secrets Manager:** SCRUM-35 uses AWS SSM Parameter Store for the ingest Lambda secrets. Three SecureString parameters have been configured and successfully retrieved by the deployed Lambda. The existing Secrets Manager secret production/supabase/database was created under SCRUM-34. Confirm with the team whether it is still needed by other project components.
 
-- **Configuration locations:** `OPENWEATHER_API_KEY` and `SUPABASE_KEY` are planned to be retrieved from SSM Parameter Store. `SUPABASE_URL` is supplied through the Lambda environment variables. The three SSM parameter paths are agreed, but parameter creation and access permissions are still pending.
+- **Configuration locations:** OPENWEATHER_API_KEY, SUPABASE_KEY and SUPABASE_DB_PASSWORD are stored as SecureString parameters in AWS SSM Parameter Store. SUPABASE_URL, SUPABASE_DB_HOST, SUPABASE_DB_PORT, SUPABASE_DB_NAME and SUPABASE_DB_USER are supplied through Lambda environment variables. The three SSM parameters have been configured and the deployed Lambda has successfully retrieved them.
 
-- **Shared configuration function (SCRUM-35, completed):** Priya implemented and pushed `load_configuration()` in `core/settings.py`. It supports local `.env` loading and AWS SSM Parameter Store retrieval. The Lambda handler loads configuration before starting the pipeline. The updated SCRUM-35 implementation has been merged into the local SCRUM-36 branch. The ingest Docker image still needs to be rebuilt and tested using the corrected configuration loader before deployment.
+
+- **Shared configuration function (SCRUM-35, completed):** Priya implemented load_configuration() in core/settings.py. It supports local .env loading and AWS SSM Parameter Store retrieval. The Lambda handler loads configuration before starting the pipeline. The updated implementation was merged into the SCRUM-36 deployment branch, included in the Docker container image, and successfully tested through two manual AWS Lambda executions.
 
 - **Coordinate mismatch (resolved by Priya):** raw records now use the configured coordinates from `locations.json`, not the ones OpenWeather returns. The Supabase `locations` table must match `locations.json` exactly, or the transform step fails, so anyone who edits one must edit the other. Six old test rows were deleted from `air_pollution_raw`.
 
-- **Deployment access (as of 2026-12-03):** the ingest Lambda execution role `city-air-tracker-ingest-lambda-role` has been created with basic CloudWatch logging permissions. Deployment is still blocked by AWS access requirements. CLI login and ECR push permission are not confirmed for anyone yet. The team has been using the ECR repository `fall-practicum-py-team1`, according to Priya, but the image tag is still TBD.
+- **Deployment access (as of 2026-12-06):** the ingest Lambda `city-air-tracker-ingest-lambda` was successfully deployed to AWS region `us-east-2` using a Docker container image stored in the ECR repository `fall-practicum-py-team1`.
 
-  Remaining requirements:
-  
-  (A) Obtain AWS CLI login access and ECR push permission for the developer.
-  (B) Have someone with push access push the image (Priya has not confirmed her own ECR permission yet).
-  (C) Confirm whether ZIP deployment is an acceptable alternative.
+Deployment verification completed:
 
-  The Lambda execution role still needs `ssm:GetParameter` access to `/city-air-tracker/ingest/*`. The three SSM SecureString parameters also need to be created. The proposed timeout is 5 minutes and memory is 512 MB; both remain subject to AWS testing.
+- AWS CLI access and ECR image push.
+- Lambda container deployment.
+- Dedicated IAM execution role and SSM read permissions.
+- Three SSM SecureString parameters configured.
+- Two successful manual Lambda executions.
+- Supabase Raw and Gold pipeline loading verified.
+- CloudWatch logging verified.
 
-- **Credentials sharing:** real credentials are stored in a shared team document. The mentor should decide whether to move them and rotate the password and keys. Never copy values into this repo or into pull requests.
+The Lambda execution role is `city-air-tracker-ingest-lambda-role`. Its inline policy is `CityAirTrackerReadIngestParameters`.
 
-- **Test data in the shared database:** a successful ingestion Lambda run writes to the shared Supabase tables (`air_pollution_raw` and `air_pollution_gold`). A bad raw row can break later runs. Coordinate with the team before testing against the shared database and record the run time so test data can be identified. The initial local test extracted 51 records but failed during raw loading because `SUPABASE_DB_HOST` was missing. Priya subsequently reported two successful local Docker invocations with all pipeline stages completing. Sid's updated-code test and AWS deployment verification are still pending.
-- `logging.basicConfig` may hide INFO logs in Lambda. Check after the first run.
-- The README does not document how to run the pipeline locally.
-- `.gitignore` has no `*.zip` rule, so a zip could be committed by accident. `.env.*` is ignored, which would also hide a `.env.example` file unless an exception (`!.env.example`) is added.
+
+- **Credentials sharing:** credentials were shared in a team document during development. Rotate any credentials exposed during development, including API keys and database passwords. Store active credentials securely in AWS SSM Parameter Store and never commit secret values to this repository or include them in pull requests.
+
+- **Test data in the shared database:** a successful ingestion Lambda run writes to the shared Supabase tables (`air_pollution_raw` and `air_pollution_gold`). Coordinate with the team before testing against the shared database and record execution times so test data can be identified. The deployed Lambda has completed two successful manual executions. The latest observed execution processed 51 extracted records and successfully submitted transformed records to Gold. Independent SQL verification of Raw and Gold records remains a useful additional validation step. Avoid introducing test data that could affect subsequent pipeline runs.
+
+- **CloudWatch logging:** Lambda execution logs have been verified in `/aws/lambda/city-air-tracker-ingest-lambda`. START, END and REPORT entries were observed. Review application-level INFO logging if additional diagnostic detail is needed.
+
+- **Local developer documentation:** The README does not yet document how to run the pipeline locally. Adding local setup instructions remains a documentation improvement.
+
+- **Git ignore rules:** Review whether `*.zip` should be added to `.gitignore` to prevent accidental commits of deployment packages. The `.env.*` rule also ignores `.env.example`; add `!.env.example` if the project needs a committed example configuration file.
 - Sprint 4 ended 2026-11-25, and these tickets are still listed in Sprint 4 in Jira. Confirm how unfinished tickets carry over.
 
 - **Other Sprint 4 tickets in review** (SCRUM-8 API cache, SCRUM-27 orchestrated flow, SCRUM-29 ML classifier): the current Lambda handler does not call them. Confirm whether any of them should be part of the deployed pipeline.
