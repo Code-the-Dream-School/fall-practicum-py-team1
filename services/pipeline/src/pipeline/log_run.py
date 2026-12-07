@@ -1,7 +1,6 @@
 import os
 from datetime import datetime
 from typing import Literal
-from dotenv import load_dotenv
 from supabase import create_client
 
 LOG_TABLE = "pipeline_runs"
@@ -12,7 +11,7 @@ def create_supabase_client():
 
     if not url or not key:
         raise ValueError(
-            "SUPABASE_URL and SUPABASE_KEY must be configured in .env"
+            "SUPABASE_URL and SUPABASE_KEY must be configured in the environment"
         )
 
     return create_client(url, key)
@@ -31,7 +30,6 @@ def save_run_record(
         started_at = started_at.isoformat()
     if isinstance(finished_at, datetime):
         finished_at = finished_at.isoformat()
-    load_dotenv()
     client = create_supabase_client()
     client.table(LOG_TABLE).insert(
         {
