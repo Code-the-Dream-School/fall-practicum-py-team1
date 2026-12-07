@@ -1,6 +1,6 @@
 {
   "pollutant": "so2",
-  "saved_at": "2026-11-11T00:49:44.174334+00:00",
+  "saved_at": "2026-11-28T01:38:50.378506+00:00",
   "lightgbm_version": "4.7.0",
   "features": [
     "city",
@@ -111,5 +111,5 @@
     "subsample_freq": 1,
     "verbose": -1
   },
-  "n_train_rows": 78666
+  "n_train_rows": 81426
 }

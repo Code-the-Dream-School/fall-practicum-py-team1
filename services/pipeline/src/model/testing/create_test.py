@@ -1,7 +1,7 @@
 import logging
 import pandas as pd
 from datetime import datetime, timezone
-from model.src.io import create_supabase_client, load_gold, MODELS_DIR
+from model.src.io import create_supabase_client, load_all_gold, MODELS_DIR
 
 TESTING_DIR = MODELS_DIR / "testing"
 RANDOM_STATE = 42
@@ -14,7 +14,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 def main():
     client = create_supabase_client()
-    df = load_gold(client)
+    df = load_all_gold(client)
     idx_ls = df.sample(n=100, random_state=RANDOM_STATE).index
     sample_df = pd.concat(
         [

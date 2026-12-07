@@ -14,13 +14,15 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-def load_gold(client: Client) -> pd.DataFrame:
+def load_all_gold(client: Client) -> pd.DataFrame:
     rows = fetch_gold_records(client)
     logger.info(f"{len(rows)} rows fetched from gold table")
     return pd.DataFrame(
         rows,
         columns=GOLD_COLUMNS
     )
+
+def load_some_gold(client: Client, start: datetime)
 
 def load_model_with_metadata(pollutant: str):
     booster = None

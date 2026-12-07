@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from core.io import create_supabase_client
 from core.config import POLLUTANT_COLUMNS
 from model.config import MODELS_DIR
-from model.src.io import load_gold
+from model.src.io import load_all_gold
 from model.src.preprocess import preprocess_pipeline, USEFUL_FEATURES
 
 logging.basicConfig(
@@ -32,13 +32,13 @@ PARAM_DICT = {
 
 def load_train() -> pd.DataFrame:
     client = create_supabase_client()
-    df = load_gold(client)
+    df = load_all_gold(client)
     return df
 
 def baseline_model(df: pd.DataFrame, target: str):
     return df[target.rsplit("_", 1)[0]]
 
-def model_train(df: pd.DataFrame, target: str, cv: int=5, param_dict: dict=PARAM_DICT) -> pd.DataFrame:
+def model_train(df: pd.DataFrame, target: str, param_dict: dict=PARAM_DICT) -> pd.DataFrame:
     tscv = TimeSeriesSplit(n_splits=5)
 
     search = RandomizedSearchCV(
@@ -57,6 +57,7 @@ def model_train(df: pd.DataFrame, target: str, cv: int=5, param_dict: dict=PARAM
         raise KeyError(f"Incorrect target name {target}, 'target' should be in the string")
     df = df.copy()
     df = df.drop([t for t in df.columns if ("target" in t) and t != target], axis=1)
+    df = df.dropna(subset=target) # Drop NaN targets
     df = df.sort_values("timestamp")
     cutoff = df["timestamp"].max() - pd.Timedelta(days=60)
     train, test = df[df.timestamp < cutoff], df[df.timestamp >= cutoff]
@@ -65,9 +66,10 @@ def model_train(df: pd.DataFrame, target: str, cv: int=5, param_dict: dict=PARAM
 
     X_train, y_train = train.drop(target, axis=1), train[target]
     X_test, y_test = test.drop(target, axis=1), test[target]
-    logger.info("Training started...")
+    pollutant_name = target.split("_")[0]
+    logger.info(f"Training started for {pollutant_name}...")
     search.fit(X_train, y_train)
-    logger.info(f"Training completed, best CV RMSE: {-search.best_score_:.2f}, params: {search.best_params_}")
+    logger.info(f"Training completed for {pollutant_name}, best CV RMSE: {-search.best_score_:.2f}, params: {search.best_params_}")
 
     model = search.best_estimator_
     y_train_hat = model.predict(X_train)
@@ -102,7 +104,7 @@ def save_model_with_metadata(booster: lgb.Booster, df: pd.DataFrame, params: dic
 def train(targets: list[str]=POLLUTANT_COLUMNS):
     client = create_supabase_client()
     logger.info("Start loading data from Supabase...")
-    df = load_gold(client)[USEFUL_FEATURES]
+    df = load_all_gold(client)[USEFUL_FEATURES]
     df = df.loc[pd.to_datetime(df["timestamp"]) >= pd.Timestamp(2025, 4, 1, tz="UTC")]      # Data post 2025 April is clean
     logger.info(f"Raw training data loaded, data shape: {df.shape}")
     df = preprocess_pipeline(df)
@@ -113,14 +115,13 @@ def train(targets: list[str]=POLLUTANT_COLUMNS):
         target = pollutant + "_target"
         logger.info(f"Training info for {pollutant}:")
         model, error = model_train(df, target)   
-        print()
         models[pollutant] = model
         errors[pollutant] = error
         model_path, meta_path = save_model_with_metadata(model.booster_, df, model.get_params(), pollutant)
         logger.info(f"Model saved at {model_path} with metadata at {meta_path}")
     logger.info("All training completed")
-    display_df = df[POLLUTANT_COLUMNS].mean().to_frame(name="mean")
-    display_df["rmse"] = errors
+    # display_df = df[POLLUTANT_COLUMNS].mean().to_frame(name="mean")
+    # display_df["rmse"] = errors
 
 if __name__ == "__main__":
     train()

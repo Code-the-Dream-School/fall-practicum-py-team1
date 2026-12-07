@@ -53,9 +53,9 @@ def add_periodicity(df: pd.DataFrame) -> pd.DataFrame:
     df["month_cos"] = np.cos(df["month"] * np.pi/ 6)
     return df
 
-lags = [1, 3, 8, 24]
 def add_lagged_data(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
+    lags = [1, 3, 8, 24]
     df["timestamp"] = pd.to_datetime(df["timestamp"])
     df = df.sort_values(["city", "timestamp"]).reset_index(drop=True)
 
@@ -80,19 +80,21 @@ def add_lagged_data(df: pd.DataFrame) -> pd.DataFrame:
 
     # Rolling mean and min/max
     for col in POLLUTANT_COLUMNS:
-        df[f"{col}_mean24"] = g[col].transform(lambda s: s.shift(1).rolling(24).mean())
-        df[f"{col}_max24"] = g[col].transform(lambda s: s.shift(1).rolling(24).max())
-        df[f"{col}_min24"] = g[col].transform(lambda s: s.shift(1).rolling(24).min())
+        df[f"{col}_mean24"] = g[col].transform(lambda s: s.shift(1).rolling(24, min_periods=12).mean())
+        df[f"{col}_max24"] = g[col].transform(lambda s: s.shift(1).rolling(24, min_periods=12).max())
+        df[f"{col}_min24"] = g[col].transform(lambda s: s.shift(1).rolling(24, min_periods=12).min())
 
     # Create target values: 24 hours into the future
     for col in POLLUTANT_COLUMNS:
         df[f"{col}_target"] = g[col].shift(-24)
 
-    if df.shape[0] == 0:
-        logger.exception(f"Resulting df from `add_lagged_data` has 0 rows, check if a lot of consecutive rows are missing.")
-        raise ValueError(f"Resulting df from `add_lagged_data` has 0 rows, check if a lot of consecutive rows are missing.")
+    out = df.dropna(subset=["latitude", "longitude"]) # drops the inserted gap rows
 
-    return df.dropna()
+    if out.empty:
+        logger.exception("No rows left after removing gap rows in `add_lagged_data`; check timestamps and city values.")
+        raise ValueError("No rows left after removing gap rows in `add_lagged_data`; check timestamps and city values.")
+
+    return out
 
 def preprocess_pipeline(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
