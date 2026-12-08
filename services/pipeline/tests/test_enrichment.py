@@ -446,3 +446,39 @@ def test_invalid_required_response_fields_raise_value_error(
 
     with pytest.raises(ValueError):
         enricher.enrich(gold_record)
+
+def test_enrichment_respects_batch_size(
+    gold_record,
+    mock_enricher,
+):
+    records = [
+        {
+            **gold_record,
+            "latitude": 38.6 + i * 0.001,
+            "timestamp": (
+                f"2026-10-01T00:{i:02d}:00+00:00"
+            ),
+        }
+        for i in range(26)
+    ]
+
+    database = FakeSupabase(records)
+
+    first_result = run_enrichment(
+        supabase_client=database,
+        enricher=mock_enricher,
+        batch_size=25,
+    )
+
+    assert first_result["succeeded"] == 25
+    assert mock_enricher.enrich.call_count == 25
+
+    second_result = run_enrichment(
+        supabase_client=database,
+        enricher=mock_enricher,
+        batch_size=25,
+    )
+
+    assert second_result["succeeded"] == 1
+    assert second_result["skipped"] == 25
+    assert mock_enricher.enrich.call_count == 26
