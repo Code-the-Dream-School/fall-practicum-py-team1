@@ -1,7 +1,7 @@
 # Deployment notes and runtime configuration
 
 **AWS region:** us-east-2 (Ohio)
-*Last updated: 2026-12-06*
+*Last updated: 2026-12-09*
 
 > Rule for this doc: list secret and variable **names** only. Never paste a value.
 
@@ -21,16 +21,16 @@
   Ticket: SCRUM-34 | Owner: Reading | Status: SCRUM-34 is still To Do in Jira (confirm what is done)
 
 - **Lambda handler and packaging**: the handler is `services/pipeline/src/pipeline/lambda_handler.py`. It is packaged as a container image with   `Dockerfile.lambda` and `requirements-lambda.txt` at the repo root.
-  Ticket: SCRUM-35 | Owner: Priya | Status: implementation completed and pushed to `feature/SCRUM-35-lambda-handler`; shared configuration loader added in `core/settings.py`.
+  Ticket: SCRUM-35 | Owner: Priya | Status: implementation completed and pushed to `feature/SCRUM-35-lambda-handler`; shared configuration loader added in `core/settings.py`. The implementation was subsequently used in the SCRUM-36 deployment.
 
-- **ECR repository `fall-practicum-py-team1`**: stores container images for Lambda. The team has been using this repository
-  Ticket: none | Owner: TBD (confirm) | Status: implementation completed and pushed to `feature/SCRUM-35-lambda-handler`; shared configuration loader added in `core/settings.py`. A small `os.getenv` issue was identified during review, and Priya confirmed the correction and will push an update.
+- **ECR repository `fall-practicum-py-team1`**: stores Docker container images used by the project's Lambda functions. The repository already existed and was reused for SCRUM-36. Sid handled the Docker image build, tagging and push to ECR for the ingestion Lambda.
+  Ticket: none | Owner: sid  | Status: existing repository reused successfully for the SCRUM-36 deployment.
 
 - **Ingest Lambda Deployed**: `city-air-tracker-ingest-lambda` runs extraction, Raw loading and Gold transformation from a Docker container image.
-  Ticket: SCRUM-36 | Owner: Sid | Status: successfully deployed and manually tested in AWS us-east-2 on December 6, 2026. Container image: `674576982056.dkr.ecr.us-east-2.amazonaws.com/fall-practicum-py-team1:ingest-2ce9e88`. Two successful manual executions verified the pipeline.
+  Ticket: SCRUM-36 | Owner: Sid | Status: successfully deployed and manually tested in AWS us-east-2 on December 6, 2026. Container image: `674576982056.dkr.ecr.us-east-2.amazonaws.com/fall-practicum-py-team1:ingest-2ce9e88`. Two successful manual executions verified the pipeline. SCRUM-36 has subsequently been merged into main.
 
 - **IAM execution role `city-air-tracker-ingest-lambda-role`**: dedicated execution role for the container-based ingest Lambda. It has the AWS-managed `AWSLambdaBasicExecutionRole` policy for CloudWatch logging and the inline policy `CityAirTrackerReadIngestParameters` for retrieving the three ingestion parameters from SSM.
-Ticket: SCRUM-36 | Owner: Natalia | Deployment configuration: Sid | Status: configured and verified through successful Lambda executions. The SSM policy grants access to the required ingestion parameters.
+Ticket: SCRUM-36 | Owner: Natalia | Deployment configuration: Sid | Status: configured and verified through successful Lambda executions. The role separates the container-based ingestion Lambda's permissions from the original ZIP-based Lambda's execution role. The SSM policy grants access to the required ingestion parameters.
 
 - **EventBridge schedule and CloudWatch logs**: EventBridge provides scheduled invocation of the ingest Lambda, while CloudWatch retains execution logs.
   Ticket: SCRUM-40 | Owner: Natalia | Status: implementation completed and in review in Jira. Automatic invocation verification remains to be confirmed.
@@ -99,7 +99,15 @@ The extract stage also writes a run record to Supabase (`log_run.py`), so Supaba
 
 **How it starts**
 - Local: `run_pipeline.py` in `services/pipeline` (calls `pipeline.cli`)
-- Cloud: `lambda_handler`, invoked manually through AWS CLI. EventBridge scheduling is tracked separately under SCRUM-40 and is currently in review. The handler is set by the Dockerfile as `pipeline.lambda_handler.lambda_handler`.
+- Cloud: `lambda_handler`, invoked manually through AWS CLI. EventBridge scheduling is tracked separately under SCRUM-40 and is currently in review. Manual Lambda invocation has been verified successfully. Automatic EventBridge-triggered execution must be verified separately before considering scheduled ingestion fully operational. The handler is set by the Dockerfile as `pipeline.lambda_handler.lambda_handler`.
+- Manual AWS Lambda invocation : The deployed ingestion Lambda can be invoked manually using the AWS CLI:
+  aws lambda invoke `
+  --function-name city-air-tracker-ingest-lambda `
+  --region us-east-2 `
+  --cli-binary-format raw-in-base64-out `
+  --payload '{}' `
+  response.json
+
 
 **Libraries**
 - Local: the full `requirements.txt` (17 libraries)
@@ -152,7 +160,7 @@ These settings may be adjusted following future performance testing.
 - **Configuration locations:** OPENWEATHER_API_KEY, SUPABASE_KEY and SUPABASE_DB_PASSWORD are stored as SecureString parameters in AWS SSM Parameter Store. SUPABASE_URL, SUPABASE_DB_HOST, SUPABASE_DB_PORT, SUPABASE_DB_NAME and SUPABASE_DB_USER are supplied through Lambda environment variables. The three SSM parameters have been configured and the deployed Lambda has successfully retrieved them.
 
 
-- **Shared configuration function (SCRUM-35, completed):** Priya implemented load_configuration() in core/settings.py. It supports local .env loading and AWS SSM Parameter Store retrieval. The Lambda handler loads configuration before starting the pipeline. The updated implementation was merged into the SCRUM-36 deployment branch, included in the Docker container image, and successfully tested through two manual AWS Lambda executions.
+- **Shared configuration function (SCRUM-35, completed):** Priya implemented load_configuration() in core/settings.py. It supports local .env loading and AWS SSM Parameter Store retrieval. The Lambda handler loads configuration before starting the pipeline. The updated implementation was included in the SCRUM-36 deployment and has subsequently been merged into the repository's main branch. It was included in the Docker container image and successfully tested through two manual AWS Lambda executions.
 
 - **Coordinate mismatch (resolved by Priya):** raw records now use the configured coordinates from `locations.json`, not the ones OpenWeather returns. The Supabase `locations` table must match `locations.json` exactly, or the transform step fails, so anyone who edits one must edit the other. Six old test rows were deleted from `air_pollution_raw`.
 
@@ -167,6 +175,7 @@ Deployment verification completed:
 - Two successful manual Lambda executions.
 - Supabase Raw and Gold pipeline loading verified.
 - CloudWatch logging verified.
+- SCRUM-36 deployment changes successfully merged into `main`.
 
 The Lambda execution role is `city-air-tracker-ingest-lambda-role`. Its inline policy is `CityAirTrackerReadIngestParameters`.
 
@@ -179,7 +188,7 @@ The Lambda execution role is `city-air-tracker-ingest-lambda-role`. Its inline p
 
 - **Local developer documentation:** The README does not yet document how to run the pipeline locally. Adding local setup instructions remains a documentation improvement.
 
-- **Git ignore rules:** Review whether `*.zip` should be added to `.gitignore` to prevent accidental commits of deployment packages. The `.env.*` rule also ignores `.env.example`; add `!.env.example` if the project needs a committed example configuration file.
+- **Git ignore rules:**  Confirm that generated deployment ZIP files and local AWS test outputs are excluded from Git. Review whether `*.zip` should be added to `.gitignore` to prevent accidental commits of deployment packages. The `.env.*` rule also ignores `.env.example`; add `!.env.example` if the project needs a committed example configuration file.
 - Sprint 4 ended 2026-11-25, and these tickets are still listed in Sprint 4 in Jira. Confirm how unfinished tickets carry over.
 
 - **Other Sprint 4 tickets in review** (SCRUM-8 API cache, SCRUM-27 orchestrated flow, SCRUM-29 ML classifier): the current Lambda handler does not call them. Confirm whether any of them should be part of the deployed pipeline.
