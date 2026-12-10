@@ -43,15 +43,26 @@ def create_supabase_client():
     return create_client(url, key)
 
 
-def fetch_all_rows(client, table, columns, page_size=1000):
+def fetch_all_rows(
+    client,
+    table,
+    columns,
+    page_size=1000,
+    order_by=None,
+    descending=False,
+):
     """Fetch all rows from a Supabase table using pagination."""
     rows = []
     start = 0
 
     while True:
+        query = client.table(table).select(columns)
+
+        if order_by:
+            query = query.order(order_by, desc=descending)
+
         response = (
-            client.table(table)
-            .select(columns)
+            query
             .range(start, start + page_size - 1)
             .execute()
         )
@@ -175,6 +186,8 @@ def run_enrichment(
         supabase_client,
         GOLD_TABLE,
         GOLD_COLUMNS,
+        order_by="timestamp",
+        descending=True,
     )
 
     existing = fetch_existing_enrichments(

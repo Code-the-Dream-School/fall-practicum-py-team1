@@ -7,6 +7,11 @@ from unittest.mock import Mock
 import pipeline
 from pipeline.extract.extract import load_raw, extract, RawRecord
 
+@pytest.fixture(autouse=True)
+def disable_supabase(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "")
+    monkeypatch.setenv("SUPABASE_KEY", "")
+
 
 class FakeQuery:
     def __init__(self, data=None):
@@ -53,7 +58,6 @@ class FakeSupabase:
     def table(self, name):
         self.tables_called.append(name)
         return self.fake_table
-
 
 def test_curret_load_raw(good_payload):
     ls = good_payload.get("list")[0]
@@ -118,12 +122,14 @@ def test_extract_history(good_history_payload, scripted_get, monkeypatch):
         lambda: [{"city": "Fremont", "lat": 1, "lon": 2}],
     )  # Only get Fremont
     get = scripted_get(make_response(good_history_payload))
+
     results = extract(
         'history',
         http_get=get,
-        start_ts=datetime.strptime("2026-01-01", "%Y-%m-%d").astimezone(timezone.utc),
-        end_ts=datetime.strptime("2026-01-01", "%Y-%m-%d").astimezone(timezone.utc),
+        start_ts=datetime(2026, 1, 1, tzinfo=timezone.utc),
+        end_ts=datetime(2026, 1, 2, tzinfo=timezone.utc),
     )
+
     assert len(results) == 25
     assert results == load_raw("Fremont", good_history_payload, 1, 2)
 
