@@ -159,3 +159,17 @@ data/
 
 # Generated preview data
 services/pipeline/src/pipeline/transform/gold_preview.csv
+
+
+# AWS Lambda deployment configuration and test outputs
+lambda-env.json
+response.json
+response-iam-test.json
+response-logging.json
+
+# LLM enrichment Lambda build artifacts
+services/pipeline/deploy/enrichment/build-new/
+services/pipeline/deploy/enrichment/*.zip
+
+/enrichment-lambda.zip
+
