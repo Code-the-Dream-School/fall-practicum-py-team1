@@ -228,8 +228,8 @@ def test_prediction_timeframe_helpers():
 
     start, end = _get_timeframes(current)
 
-    assert start == datetime(2026, 1, 1, 12, 34, 56, tzinfo=timezone.utc)
-    assert end == current
+    assert start == pd.Timestamp("2026-01-01 13:00:00", tz="UTC")
+    assert end == pd.Timestamp("2026-01-02 12:00:00", tz="UTC")
     assert _next_hour(datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)) == datetime(
         2026, 1, 1, 12, 0, tzinfo=timezone.utc
     )
