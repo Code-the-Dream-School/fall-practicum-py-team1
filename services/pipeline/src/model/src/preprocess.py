@@ -37,6 +37,7 @@ def get_time_info(df: pd.DataFrame) -> pd.DataFrame:
     df["hour"] = df["timestamp"].dt.hour
     df["day"] = df["timestamp"].dt.day
     df["month"] = df["timestamp"].dt.month
+    df = df.drop_duplicates(subset=["city", "timestamp"])
     return df
 
 def add_periodicity(df: pd.DataFrame) -> pd.DataFrame:
@@ -69,6 +70,7 @@ def add_lagged_data(df: pd.DataFrame) -> pd.DataFrame:
         )
     except ValueError as e:
         logger.error(f"Same timestamp appears more than once on a city, double check the data.")
+        logger.error(f"Duplicated rows: {df[df[["city", "timestamp"]].duplicated(keep=False)]}")
         raise
 
     g = df.groupby("city")
