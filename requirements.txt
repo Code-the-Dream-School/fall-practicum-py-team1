@@ -19,3 +19,5 @@ supabase>=2.0
 # Model training
 scikit-learn>=1.9.1
 lightgbm>=4.7.0
+prefect
+supabase
