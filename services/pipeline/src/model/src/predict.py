@@ -117,8 +117,16 @@ def fetch_or_predict(city: str, pollutant: str, current_time: datetime) -> np.nd
         The cached or newly generated pollutant prediction.
     """
     client = create_supabase_client()
-    result = client.table(PREDICTION_TABLE).select(f"predicted_{pollutant}").eq("city", city).execute().data[0].get(f"predicted_{pollutant}")
-    return result if result else predict(city, pollutant, current_time)
+    prediction_column = f"predicted_{pollutant}"
+    rows = (
+        client.table(PREDICTION_TABLE)
+        .select(prediction_column)
+        .eq("city", city)
+        .execute()
+        .data
+    )
+    result = rows[0].get(prediction_column) if rows else None
+    return result if result is not None else predict(city, pollutant, current_time)
 
 
 if __name__ == "__main__":

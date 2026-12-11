@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from model.src.io import load_all_gold, load_model_with_metadata, load_some_gold
-from model.src.predict import _get_timeframes, _next_hour
+from model.src.predict import _get_timeframes, _next_hour, fetch_or_predict, predict
 from model.src.preprocess import (
     add_lagged_data,
     add_periodicity,
@@ -236,3 +236,100 @@ def test_prediction_timeframe_helpers():
     assert _next_hour(datetime(2026, 1, 1, 12, 15, tzinfo=timezone.utc)) == datetime(
         2026, 1, 1, 13, 0, tzinfo=timezone.utc
     )
+
+
+def test_predict_generates_prediction_and_saves_to_supabase(monkeypatch):
+    current_time = datetime(2026, 1, 2, 12, 34, tzinfo=timezone.utc)
+    start_time, end_time = _get_timeframes(current_time)
+    timestamps = pd.date_range(start=start_time, end=end_time, freq="h")
+    gold_df = pd.DataFrame({
+        "city": ["Fremont"] * len(timestamps),
+        "timestamp": timestamps,
+        "co": np.arange(len(timestamps), dtype=float),
+    })
+    model = Mock()
+    model.predict.return_value = np.full(len(timestamps), 7.5)
+    client = Mock()
+
+    monkeypatch.setattr(
+        "model.src.predict.load_model_with_metadata",
+        lambda _pollutant: (model, {"features": ["co", "city", "timestamp"]}),
+    )
+    monkeypatch.setattr("model.src.predict.create_supabase_client", lambda: client)
+    monkeypatch.setattr(
+        "model.src.predict.fetch_locations",
+        lambda _client: [{"city": "Fremont", "latitude": 37.5, "longitude": -122.0}],
+    )
+    monkeypatch.setattr(
+        "model.src.predict.load_some_gold",
+        lambda *_args: gold_df,
+    )
+    monkeypatch.setattr("model.src.predict.preprocess_pipeline", lambda df: df.copy())
+
+    result = predict("Fremont", "co", current_time)
+
+    assert result == 7.5
+    prediction_features = model.predict.call_args.args[0]
+    assert prediction_features.columns.tolist() == ["co"]
+    client.table.return_value.upsert.assert_called_once_with(
+        {
+            "city": "Fremont",
+            "latitude": 37.5,
+            "longitude": -122.0,
+            "timestamp": end_time.isoformat(),
+            "predicted_co": 7.5,
+        },
+        on_conflict="latitude,longitude,timestamp",
+    )
+
+
+def test_predict_raises_when_model_is_missing(monkeypatch):
+    monkeypatch.setattr(
+        "model.src.predict.load_model_with_metadata",
+        lambda _pollutant: (None, None),
+    )
+
+    with pytest.raises(FileNotFoundError, match="Model for co not found"):
+        predict("Fremont", "co", datetime(2026, 1, 2, tzinfo=timezone.utc))
+
+
+@pytest.mark.parametrize("cached_value", [4.5, 0.0])
+def test_fetch_or_predict_returns_cached_prediction(monkeypatch, cached_value):
+    client = Mock()
+    table = client.table.return_value
+    table.select.return_value = table
+    table.eq.return_value = table
+    table.execute.return_value.data = [{"predicted_o3": cached_value}]
+    predict_mock = Mock()
+
+    monkeypatch.setattr("model.src.predict.create_supabase_client", lambda: client)
+    monkeypatch.setattr("model.src.predict.predict", predict_mock)
+
+    result = fetch_or_predict(
+        "Fremont",
+        "o3",
+        datetime(2026, 1, 2, tzinfo=timezone.utc),
+    )
+
+    assert result == cached_value
+    table.select.assert_called_once_with("predicted_o3")
+    table.eq.assert_called_once_with("city", "Fremont")
+    predict_mock.assert_not_called()
+
+
+def test_fetch_or_predict_generates_prediction_when_cache_is_empty(monkeypatch):
+    client = Mock()
+    table = client.table.return_value
+    table.select.return_value = table
+    table.eq.return_value = table
+    table.execute.return_value.data = []
+    predict_mock = Mock(return_value=np.array(6.25))
+    current_time = datetime(2026, 1, 2, tzinfo=timezone.utc)
+
+    monkeypatch.setattr("model.src.predict.create_supabase_client", lambda: client)
+    monkeypatch.setattr("model.src.predict.predict", predict_mock)
+
+    result = fetch_or_predict("Fremont", "o3", current_time)
+
+    assert result == 6.25
+    predict_mock.assert_called_once_with("Fremont", "o3", current_time)
