@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from core.io import create_supabase_client
 from core.config import POLLUTANT_COLUMNS
+from core.settings import load_configuration
 from model.config import MODELS_DIR
 from model.src.io import load_all_gold
 from model.src.preprocess import preprocess_pipeline, USEFUL_FEATURES
@@ -84,6 +85,7 @@ def save_model_with_metadata(booster: lgb.Booster, df: pd.DataFrame, params: dic
 
     model_path = MODELS_DIR / "models" / f"{pollutant}.txt"
     meta_path = MODELS_DIR / "models" /  f"{pollutant}_meta.json"
+    model_path.parent.mkdir(parents=True, exist_ok=True)
 
     booster.save_model(str(model_path))
 
@@ -102,9 +104,11 @@ def save_model_with_metadata(booster: lgb.Booster, df: pd.DataFrame, params: dic
     return model_path, meta_path
 
 def train(targets: list[str]=POLLUTANT_COLUMNS):
+    load_configuration()
     client = create_supabase_client()
     logger.info("Start loading data from Supabase...")
     df = load_all_gold(client)[USEFUL_FEATURES]
+    df = df.sort_values(by=["city", "timestamp"]).drop_duplicates(subset=["city", "timestamp"], keep="last")
     df = df.loc[pd.to_datetime(df["timestamp"]) >= pd.Timestamp(2025, 4, 1, tz="UTC")]      # Data post 2025 April is clean
     logger.info(f"Raw training data loaded, data shape: {df.shape}")
     df = preprocess_pipeline(df)
