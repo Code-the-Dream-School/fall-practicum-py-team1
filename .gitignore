@@ -165,3 +165,6 @@ services/pipeline/deploy/enrichment/build-new/
 services/pipeline/deploy/enrichment/*.zip
 
 /enrichment-lambda.zip
+
+# Predictive Model local tests
+**/model/testing/
