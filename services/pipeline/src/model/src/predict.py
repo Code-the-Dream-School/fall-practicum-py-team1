@@ -47,13 +47,18 @@ def _update_prediction_table(client: Client, city: str, lat: float, lon: float, 
     )
 
 def predict(city: str, pollutant: str, current_time: datetime) -> np.ndarray:
-    """Predict the given pollutant level in 24 hours
+    """Predict a pollutant level for the latest hourly time window.
+
     Args:
-        df: DataFrame of the records to be predicted, must contain the past 24 hours of records
-        pollutant: pollutant level to predict
+        city: City for which to generate the prediction.
+        pollutant: Pollutant identifier, such as ``"o3"`` or ``"pm2_5"``.
+        current_time: Reference time used to determine the prediction window.
 
     Returns:
-        Prediction of the record in np.ndarray
+        The next-hour model prediction, clipped to a minimum of zero.
+
+    Raises:
+        FileNotFoundError: If no trained model exists for the requested pollutant.
     """
     model, metadata = load_model_with_metadata(pollutant)
     if not model:
@@ -101,6 +106,16 @@ def predict(city: str, pollutant: str, current_time: datetime) -> np.ndarray:
     return prediction
 
 def fetch_or_predict(city: str, pollutant: str, current_time: datetime) -> np.ndarray:
+    """Fetch a cached prediction or generate one when none is available.
+
+    Args:
+        city: City associated with the prediction.
+        pollutant: Pollutant identifier, such as ``"o3"`` or ``"pm2_5"``.
+        current_time: Reference time passed to :func:`predict` if generation is needed.
+
+    Returns:
+        The cached or newly generated pollutant prediction.
+    """
     client = create_supabase_client()
     result = client.table(PREDICTION_TABLE).select(f"predicted_{pollutant}").eq("city", city).execute().data[0].get(f"predicted_{pollutant}")
     return result if result else predict(city, pollutant, current_time)
