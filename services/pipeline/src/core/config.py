@@ -2,6 +2,7 @@ RAW_TABLE = "air_pollution_raw"
 LOCATIONS_TABLE = "locations"
 GOLD_TABLE = "air_pollution_gold"
 ENRICHMENT_TABLE = "air_pollution_enrichment"
+PREDICTION_TABLE = "air_pollution_prediction"
 
 RAW_COLUMNS = [
     "dt", "latitude", "longitude", "aqi",
