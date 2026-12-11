@@ -3,9 +3,10 @@ import logging
 import json
 import lightgbm as lgb
 
+from datetime import datetime
 from supabase import Client
-from core.config import GOLD_COLUMNS
-from core.io import create_supabase_client, fetch_gold_records
+from core.config import GOLD_COLUMNS, GOLD_TABLE, RAW_TABLE, RAW_COLUMNS
+from core.io import fetch_gold_records
 
 from model.config import MODELS_DIR
 logging.basicConfig(
@@ -22,7 +23,64 @@ def load_all_gold(client: Client) -> pd.DataFrame:
         columns=GOLD_COLUMNS
     )
 
-def load_some_gold(client: Client, start: datetime)
+
+def load_some_gold(client: Client, city: str, start_time: datetime, end_time: datetime, page_size: int=1000) -> list[dict]:
+    rows = []
+    start = 0
+
+    while True:
+        response = (
+            client.table(GOLD_TABLE)
+            .select("*")
+            .gte("timestamp", start_time)
+            .lte("timestamp", end_time)
+            .eq("city", city)
+            .range(start, start + page_size - 1)
+            .execute()
+        )
+
+        batch = response.data
+        rows.extend(batch)
+
+        if len(batch) < page_size:
+            break
+
+        start += page_size
+
+    if len(rows) == 0:
+        logger.warning(f"No gold record in city {city} between {start_time} end {end_time}")
+    df = pd.DataFrame(rows, columns=GOLD_COLUMNS)
+    return df
+
+def load_some_raw(client: Client, lat: float, lon: float, start_time: datetime, end_time: datetime, page_size: int=1000) -> list[tuple]:
+    rows = []
+    start = 0
+    start_dt = int(start_time.timestamp())
+    end_dt = int(end_time.timestamp())
+
+    while True:
+        response = (
+            client.table(RAW_TABLE)
+            .select("*")
+            .gte("dt", start_dt)
+            .lte("dt", end_dt)
+            .eq("latitude", lat)
+            .eq("longitude", lon)
+            .range(start, start + page_size - 1)
+            .execute()
+        )
+
+        batch = response.data
+        rows.extend(batch)
+
+        if len(batch) < page_size:
+            break
+
+        start += page_size
+
+    if len(rows) == 0:
+        logger.warning(f"No raw record in city at ({lat}, {lon}) between {start_time} end {end_time}")
+    return rows
 
 def load_model_with_metadata(pollutant: str):
     booster = None
