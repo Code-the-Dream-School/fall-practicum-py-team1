@@ -56,6 +56,7 @@ class FakeSupabase:
         return FakeQuery(self, table_name)
 
 
+
 class FakeQuery:
     def __init__(self, database, table_name):
         self.database = database
@@ -63,8 +64,15 @@ class FakeQuery:
         self.start = 0
         self.end = None
         self.payload = None
+        self.order_by = None
+        self.descending = False
 
     def select(self, columns):
+        return self
+
+    def order(self, column, desc=False):
+        self.order_by = column
+        self.descending = desc
         return self
 
     def range(self, start, end):
@@ -100,10 +108,18 @@ class FakeQuery:
 
             return MagicMock(data=[self.payload])
 
-        rows = self.database.tables[self.table_name]
+        rows = list(self.database.tables[self.table_name])
+
+        if self.order_by:
+            rows.sort(
+                key=lambda row: row[self.order_by],
+                reverse=self.descending,
+            )
+
         return MagicMock(
             data=rows[self.start:self.end + 1]
         )
+
 
 
 def test_successful_record_is_skipped_on_rerun(
@@ -446,6 +462,39 @@ def test_invalid_required_response_fields_raise_value_error(
 
     with pytest.raises(ValueError):
         enricher.enrich(gold_record)
+
+
+def test_newest_gold_records_are_processed_first(
+    gold_record,
+    mock_enricher,
+):
+    older_record = {
+        **gold_record,
+        "timestamp": "2026-10-01T10:00:00+00:00",
+    }
+
+    newer_record = {
+        **gold_record,
+        "timestamp": "2026-10-01T15:00:00+00:00",
+    }
+
+    # Intentionally put the older record first in the database.
+    database = FakeSupabase([older_record, newer_record])
+
+    run_enrichment(
+        supabase_client=database,
+        enricher=mock_enricher,
+    )
+
+    processed_timestamps = [
+        call.args[0]["timestamp"]
+        for call in mock_enricher.enrich.call_args_list
+    ]
+
+    assert processed_timestamps == [
+        "2026-10-01T15:00:00+00:00",
+        "2026-10-01T10:00:00+00:00",
+    ]
 
 def test_enrichment_respects_batch_size(
     gold_record,
