@@ -85,6 +85,7 @@ def load_raw(records: list[RawRecord]) -> int:
             user=os.environ["SUPABASE_DB_USER"],
             password=os.environ["SUPABASE_DB_PASSWORD"],
             sslmode="require",
+            prepare_threshold=None,
         ) as connection:
             with connection.cursor() as cursor:
                 cursor.executemany(
