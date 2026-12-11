@@ -1,6 +1,6 @@
 {
   "pollutant": "no",
-  "saved_at": "2026-11-28T01:20:39.551426+00:00",
+  "saved_at": "2026-12-08T02:57:22.916842+00:00",
   "lightgbm_version": "4.7.0",
   "features": [
     "city",
@@ -92,24 +92,24 @@
   "params": {
     "boosting_type": "gbdt",
     "class_weight": null,
-    "colsample_bytree": 0.8010716092915446,
+    "colsample_bytree": 0.7988994023569542,
     "importance_type": "split",
-    "learning_rate": 0.02029575024999787,
+    "learning_rate": 0.07017566196335394,
     "max_depth": -1,
-    "min_child_samples": 10,
+    "min_child_samples": 65,
     "min_child_weight": 0.001,
     "min_split_gain": 0.0,
-    "n_estimators": 502,
+    "n_estimators": 180,
     "n_jobs": null,
-    "num_leaves": 16,
+    "num_leaves": 73,
     "objective": null,
     "random_state": null,
     "reg_alpha": 0.0,
     "reg_lambda": 0.0,
-    "subsample": 0.8123738333268545,
+    "subsample": 0.8438257335919588,
     "subsample_for_bin": 200000,
     "subsample_freq": 1,
     "verbose": -1
   },
-  "n_train_rows": 81426
+  "n_train_rows": 47361
 }

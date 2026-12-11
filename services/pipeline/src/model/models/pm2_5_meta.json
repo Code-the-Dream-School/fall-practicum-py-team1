@@ -1,6 +1,6 @@
 {
   "pollutant": "pm2_5",
-  "saved_at": "2026-11-28T01:43:32.365697+00:00",
+  "saved_at": "2026-12-08T03:11:22.960533+00:00",
   "lightgbm_version": "4.7.0",
   "features": [
     "city",
@@ -111,5 +111,5 @@
     "subsample_freq": 1,
     "verbose": -1
   },
-  "n_train_rows": 81426
+  "n_train_rows": 47361
 }
