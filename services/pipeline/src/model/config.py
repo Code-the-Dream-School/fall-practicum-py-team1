@@ -6,7 +6,7 @@ PROJECT_ROOT = next(
     (
         parent
         for parent in BASE_DIR.parents
-        if (parent / ".env").is_file()
+        if (parent / "README.md").is_file()
     ),
     None,
 )
