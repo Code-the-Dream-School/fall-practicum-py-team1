@@ -238,7 +238,13 @@ def test_prediction_timeframe_helpers():
     )
 
 
-def test_predict_generates_prediction_and_saves_to_supabase(monkeypatch):
+@pytest.mark.parametrize(
+    ("model_output", "expected_prediction"),
+    [(7.5, 7.5), (-7.5, 0.0)],
+)
+def test_predict_generates_prediction_and_saves_to_supabase(
+    monkeypatch, model_output, expected_prediction
+):
     current_time = datetime(2026, 1, 2, 12, 34, tzinfo=timezone.utc)
     start_time, end_time = _get_timeframes(current_time)
     timestamps = pd.date_range(start=start_time, end=end_time, freq="h")
@@ -248,7 +254,7 @@ def test_predict_generates_prediction_and_saves_to_supabase(monkeypatch):
         "co": np.arange(len(timestamps), dtype=float),
     })
     model = Mock()
-    model.predict.return_value = np.full(len(timestamps), 7.5)
+    model.predict.return_value = np.full(len(timestamps), model_output)
     client = Mock()
 
     monkeypatch.setattr(
@@ -268,7 +274,7 @@ def test_predict_generates_prediction_and_saves_to_supabase(monkeypatch):
 
     result = predict("Fremont", "co", current_time)
 
-    assert result == 7.5
+    assert result == expected_prediction
     prediction_features = model.predict.call_args.args[0]
     assert prediction_features.columns.tolist() == ["co"]
     client.table.return_value.upsert.assert_called_once_with(
@@ -277,7 +283,7 @@ def test_predict_generates_prediction_and_saves_to_supabase(monkeypatch):
             "latitude": 37.5,
             "longitude": -122.0,
             "timestamp": end_time.isoformat(),
-            "predicted_co": 7.5,
+            "predicted_co": expected_prediction,
         },
         on_conflict="latitude,longitude,timestamp",
     )
