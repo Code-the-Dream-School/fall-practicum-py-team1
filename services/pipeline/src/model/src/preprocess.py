@@ -60,18 +60,30 @@ def add_lagged_data(df: pd.DataFrame) -> pd.DataFrame:
     df["timestamp"] = pd.to_datetime(df["timestamp"])
     df = df.sort_values(["city", "timestamp"]).reset_index(drop=True)
 
-    try:
-        df = (
-            df.set_index("timestamp")
-            .groupby("city")
-            .resample("1h") # Fill in missing hours
-            .asfreq() # By NaN
-            .reset_index()
-        )
-    except ValueError as e:
+    duplicates = df[df[["city", "timestamp"]].duplicated(keep=False)]
+    if not duplicates.empty:
         logger.error(f"Same timestamp appears more than once on a city, double check the data.")
-        logger.error(f"Duplicated rows: {df[df[["city", "timestamp"]].duplicated(keep=False)]}")
-        raise
+        logger.error(f"Duplicated rows: {duplicates}")
+        raise ValueError("Same timestamp appears more than once on a city")
+
+    resampled_frames = []
+    for city, city_df in df.groupby("city", sort=False):
+        city_df = (
+            city_df.set_index("timestamp")
+            .drop(columns=["city"])
+            .copy()
+        )
+        hourly_index = pd.date_range(
+            start=city_df.index.min(),
+            end=city_df.index.max(),
+            freq="1h",
+        )
+        city_df = city_df.reindex(hourly_index)
+        city_df["city"] = city
+        city_df["timestamp"] = city_df.index
+        resampled_frames.append(city_df.reset_index(drop=True))
+
+    df = pd.concat(resampled_frames, ignore_index=True)
 
     g = df.groupby("city")
 
