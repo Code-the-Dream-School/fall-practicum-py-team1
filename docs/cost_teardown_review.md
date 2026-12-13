@@ -1,127 +1,333 @@
 # Sprint 5 – AWS Cost and Teardown Review
 
 **Project:** City Air Tracker  
-**Review date:** December 7, 2026  
-**AWS account:** 674576982056  
-**Project region:** us-east-2
+**Date:** December 12, 2026  
+**AWS Region:** US East (Ohio) – `us-east-2`  
+**Purpose:** Document the AWS resources used by the project, identify potential ongoing costs, and provide a safe teardown plan after the final demonstration.
 
-## 1. Objective
+---
 
-Review the AWS resources created for the City Air Tracker project, understand the current spending, verify budget safeguards, and identify resources that can be retained or cleaned up after the final demo.
+## 1. Purpose
 
-No AWS resources were deleted, stopped, or modified during this review. Teardown is deferred until after the final demo and team/mentor approval.
+This document consolidates the AWS infrastructure and cost review for the City Air Tracker practicum.
 
-## 2. AWS resource inventory
+The review includes:
 
-The following project-related resources were identified in `us-east-2`.
+- The Lambda-based data pipeline and its supporting AWS services.
+- The EC2 instance used to host the Streamlit dashboard.
+- Storage, networking, logging, secrets management, and IAM resources.
+- Budget monitoring and Cost Explorer observations.
+- Recommendations for reducing costs and safely shutting down unused resources.
 
-| Resource | Current status | Recommendation |
+**Important:** No AWS resources should be deleted or permanently modified until the final demonstration is complete and the team and mentors have agreed on the teardown plan.
+
+## 2. AWS Infrastructure Inventory
+
+The following resources have been identified from the team's AWS deployment and documentation.
+
+### 2.1 Lambda functions
+
+| Resource | Configuration / Purpose | Cost considerations |
 |---|---|---|
-| `city-air-tracker-ingest-lambda` | Active; container image deployment; 1024 MB memory; 900-second timeout | Retain for demo |
-| `city-air-tracker-lambda` | Active; Python 3.12 ZIP deployment; 1024 MB memory; 900-second timeout | Retain for demo |
-| `city-air-tracker-enrichment-schedule` | Enabled; runs daily; invokes enrichment Lambda | Retain until demo; disable after approval if no longer needed |
-| ECR repository `fall-practicum-py-team1` | One image; approximately 263 MiB | Retain while ingestion Lambda is needed |
-| `/aws/lambda/city-air-tracker-ingest-lambda` | CloudWatch log group; no retention period configured | Consider setting 30-day retention after demo |
-| `/aws/lambda/city-air-tracker-lambda` | CloudWatch log group; no retention period configured | Consider setting 30-day retention after demo |
-| Three SSM parameters | SecureString parameters for OpenWeather and Supabase credentials | Retain until deployment is retired |
-| `city-air-tracker-ingest-lambda-role` | IAM role for ingestion Lambda | Retain while function is active |
-| `city-air-tracker-lambda-role-rqupijmi` | IAM role for enrichment Lambda | Retain while function is active |
-| `city-air-tracker-enrichment-scheduler-role` | IAM role used by EventBridge Scheduler | Retain while schedule is enabled |
+| `city-air-tracker-ingest-lambda` | Container-image Lambda used for the ingestion pipeline. | Lambda requests, execution duration, and configured memory. |
+| `city-air-tracker-lambda` | Older ZIP-based Python 3.12 Lambda used for enrichment. | Lambda requests, execution duration, and configured memory. |
 
-### SSM parameters identified
+The ingest Lambda was configured with a 900-second timeout and 1,024 MB memory. The enrichment Lambda was also observed with a 900-second timeout and 1,024 MB memory.
 
-- `/city-air-tracker/ingest/OPENWEATHER_API_KEY`
+Lambda is billed based on usage rather than simply remaining deployed. However, associated resources such as logs and container images may continue to incur charges.
+
+### 2.2 EventBridge Scheduler
+
+| Resource | Configuration / Purpose | Cost considerations |
+|---|---|---|
+| `city-air-tracker-enrichment-schedule` | Enabled schedule with `rate(1 days)`, using America/Los_Angeles timezone. Targets the enrichment Lambda. | Scheduled invocations and related service usage. |
+
+The schedule was observed as enabled during the earlier AWS review.
+
+**Verification required:** Confirm whether any additional schedule triggers the ingest Lambda. The identified enrichment schedule should not be assumed to trigger ingestion.
+
+### 2.3 Amazon ECR
+
+| Resource | Configuration / Purpose | Cost considerations |
+|---|---|---|
+| `fall-practicum-py-team1` | Container image repository for the ingest Lambda. Image tag mutability is set to immutable. | Stored image size and storage duration. |
+
+The repository contained the ingest image and a version-specific tag. Retaining unnecessary image versions can increase storage costs.
+
+**Recommendation:** Keep the image required for the final deployment and remove obsolete images only after confirming they are no longer needed.
+
+### 2.4 Amazon CloudWatch
+
+CloudWatch is used to collect Lambda execution logs.
+
+Identified log groups:
+
+- Ingest Lambda log group.
+- Enrichment Lambda log group.
+
+CloudWatch costs can arise from:
+
+- Log ingestion.
+- Log storage.
+- Retention duration.
+- Additional monitoring features or alarms, if configured.
+
+No CloudWatch metric alarms were identified during the earlier inventory review.
+
+**Recommendation:** Review log retention settings and avoid retaining development and test logs indefinitely.
+
+### 2.5 AWS Systems Manager – Parameter Store
+
+The following SecureString parameters were identified for application configuration:
+
 - `/city-air-tracker/ingest/SUPABASE_DB_PASSWORD`
 - `/city-air-tracker/ingest/SUPABASE_KEY`
+- `/city-air-tracker/ingest/OPENWEATHER_API_KEY`
 
-All three are `SecureString` parameters. Their values were not retrieved or exposed during this review.
+These parameters allow the Lambda function to retrieve sensitive configuration without storing secret values in the source code.
 
-### Additional resource checks
+Standard Parameter Store parameters generally have no additional storage charge, but applicable advanced parameter and encryption features should be checked.
 
-- No CloudWatch metric alarms were returned in `us-east-2`.
-- No EventBridge rules were returned in `us-east-2`.
-- One EventBridge Scheduler schedule was found and is enabled.
-- No Lambda event source mappings were found for the two functions.
-- Both Lambda functions have no resource-based policy attached.
-- Three project-related IAM roles were identified.
-- SNS topic inventory could not be verified because the current IAM user does not have `sns:ListTopics` permission. Mentor/team confirmation is needed.
+**Security recommendation:** Never include actual secret values in this document, GitHub, or shared screenshots.
 
-## 3. Budget and spending review
+### 2.6 IAM roles and permissions
 
-### AWS Budget
+The following project-related roles were identified:
 
-The existing budget was verified:
+- `city-air-tracker-ingest-lambda-role`
+- `city-air-tracker-lambda-role-rqupijmi`
+- `city-air-tracker-enrichment-scheduler-role`
 
-- **Budget name:** `5-Dollar-Daily-Budget`
-- **Budget limit:** $5 USD per day
-- **Budget type:** Cost
-- **Actual spend shown by Budget:** $0.00
-- **Budget health:** HEALTHY
+These roles provide permissions for Lambda execution, access to required resources, and scheduled invocation.
 
-### Budget notification
+Standard IAM role usage generally does not incur a separate charge.
 
-One actual-spend notification was found:
+**Recommendation:** Retain only the permissions and roles needed for the final deployment. Do not delete roles while their associated Lambda functions or schedules are still in use.
 
-- Comparison: GREATER_THAN
-- Threshold: 100%
-- Notification state: OK
-- Subscribers: Two email subscribers
+---
 
-The notification is configured to alert when actual spending exceeds the $5 daily budget limit.
+## 3. EC2 Instance – Streamlit Dashboard
 
-### Cost Explorer
+The latest dashboard setup documentation introduces an EC2 instance that must also be included in the cost review.
 
-Cost Explorer was queried for November 16 through December 6, 2026, using daily UnblendedCost.
+### 3.1 EC2 configuration
 
-- Most daily values were $0.
-- A few days showed extremely small negative amounts.
-- Recent daily values were marked as estimated and may change.
-
-**Conclusion:** The reported net unblended costs were approximately $0 for the reviewed period. Small negative values may reflect credits, refunds, or billing adjustments. Recent estimates are not final.
-
-## 4. Teardown recommendations
-
-The following cleanup actions are recommended after the demo has been recorded or presented and the team has approved teardown.
-
-| Resource | Recommended action after demo |
+| Item | Documented configuration |
 |---|---|
-| EventBridge Scheduler | Disable the daily schedule if recurring execution is no longer required |
-| Ingestion Lambda | Delete only if the team has decided to retire the deployment |
-| Enrichment Lambda | Delete only if no longer required |
-| ECR repository and image | Remove after confirming no deployed Lambda depends on the image |
-| CloudWatch log groups | Retain useful logs, then consider a 30-day retention policy or deletion after approval |
-| SSM parameters | Delete only after the corresponding deployments are retired |
-| IAM roles and policies | Review dependencies and remove unused roles/policies after their associated resources are retired |
+| Instance name | `City-air-tracker-streamlit-dashboard` |
+| Operating system | Ubuntu Server 24.04 LTS |
+| Architecture | 64-bit x86 |
+| Instance type | `t3.micro` |
+| AWS Region | `us-east-2` |
+| Availability Zone | `us-east-2a` |
+| SSH access | Port 22 |
+| Streamlit access | Custom TCP port 8501 |
+| Dashboard application | Streamlit |
+| Swap space | 2 GB swap file |
 
-**Important:** The ingestion Lambda currently references an image in the ECR repository. The repository/image must not be deleted while that Lambda is still needed.
+The security group documentation specifies that SSH and Streamlit access should be restricted to the authorized user's public IP address rather than opened to the entire internet.
 
-The enrichment schedule currently invokes the enrichment Lambda daily. Disabling the schedule should be coordinated with the team.
+### 3.2 Dashboard startup
 
-No teardown actions have been performed.
+The latest instructions describe how to start the existing EC2 instance and launch the Streamlit dashboard.
 
-## 5. Redeployment considerations
+The documented process is:
 
-If the team wants to recreate the deployment later:
+1. Start the existing EC2 instance from the AWS console if it is stopped.
+2. Obtain its current public IPv4 address.
+3. Connect using SSH and the authorized PEM key.
+4. Navigate to the project repository.
+5. Activate the Python virtual environment.
+6. Check swap availability and enable the swap file if necessary.
+7. Start Streamlit.
 
-1. Review the project's AWS deployment documentation and the Lambda packaging instructions.
-2. Build the ingestion Lambda container image using the documented Docker build process.
-3. Push the image to the ECR repository in `us-east-2`.
-4. Configure the required Lambda environment variables and SSM parameter references.
-5. Ensure the Lambda execution roles have the required permissions for SSM, KMS, CloudWatch Logs, and the relevant services.
-6. Deploy the ingestion and enrichment Lambda functions.
-7. Recreate or enable the EventBridge Scheduler schedule after confirming the correct target and execution role.
-8. Run a test invocation and verify CloudWatch logs and database updates.
+Documented application command:
 
-The exact deployment commands and configuration should follow the team's existing deployment documentation rather than relying on this summary alone.
+```bash
+streamlit run services/pipeline/src/pipeline/orchestration/dashboard.py --server.address 0.0.0.0
+```
 
-## 6. Final observations
+The dashboard is expected to be accessible through:
 
-- The project-related AWS resources identified in this review are still active or retained.
-- The budget and notification configuration are in place.
-- Cost Explorer reports approximately zero net unblended costs for the reviewed period.
-- CloudWatch logs are available, but no metric alarms were identified.
-- The daily enrichment schedule remains enabled.
-- SNS inventory remains unverified due to insufficient permissions.
-- No AWS resources were removed or modified during this review.
+```text
+http://PUBLIC_IP:8501
+```
 
-**Final recommendation:** Keep the resources required for the final demo. After the demo, coordinate with the team and mentor to disable the schedule and perform an approved cleanup of unused resources. Verify that no remaining deployment depends on any resource before deleting it.
+The public IPv4 address may change when the instance is stopped and started again unless an Elastic IP is configured.
+
+### 3.3 EC2 cost considerations
+
+| Resource | Cost consideration |
+|---|---|
+| EC2 instance | Compute charges while the instance is running. |
+| EBS volume | Storage charges can continue while the instance is stopped. |
+| Public IPv4 address | Applicable public IPv4 charges may apply. |
+| Elastic IP | Check whether one exists and whether it is associated. |
+| Security group | No separate charge for the security group itself. |
+| Swap file | Uses EBS storage; it does not create a separate AWS service charge. |
+| Data transfer | Applicable network data-transfer charges may apply. |
+
+**Important:** Stopping an EC2 instance generally stops its instance compute charges, but does not automatically remove its EBS storage or every associated networking cost.
+
+### 3.4 EC2 security and access considerations
+
+- Do not share the private PEM key with other team members.
+- Keep SSH access restricted to authorized IP addresses.
+- Keep port 8501 restricted to the intended users.
+- Do not expose the dashboard or SSH access broadly unless explicitly approved.
+- Confirm that `.env` files and secret values are not committed to GitHub.
+- Verify whether the dashboard requires the EC2 instance to remain running after the demonstration.
+
+---
+
+## 4. AWS Budget Monitoring
+
+The project has an AWS Budget configured to monitor spending.
+
+| Item | Observed configuration |
+|---|---|
+| Budget name | `5-Dollar-Daily-Budget` |
+| Budget limit | $5 per day |
+| Alert threshold | 100% of actual spend |
+| Earlier observed actual spend | $0 |
+
+The earlier review also identified a read-only AWS Budgets policy.
+
+**Important:** A budget notification is an alert, not a spending cap. It does not automatically stop AWS resources or prevent additional charges.
+
+The team should continue monitoring the budget until all resources have been reviewed and shut down where appropriate.
+
+## 5. Cost Explorer Review
+
+Cost Explorer was used to review the account's AWS spending.
+
+The earlier review covered November 16 through December 6, 2026. The observed net unblended cost was close to zero, with small negative values that may reflect credits, refunds, or billing adjustments.
+
+This should not be interpreted as proof that every resource is free.
+
+Actual costs can depend on:
+
+- AWS credits and free-tier eligibility.
+- Resource runtime.
+- Storage usage.
+- Public IPv4 allocation.
+- Log ingestion and retention.
+- Data transfer.
+- The billing period and applicable adjustments.
+
+**Recommendation:** Review the latest Cost Explorer figures and the actual invoice after the final demonstration before concluding the total project cost.
+
+## 6. Other AWS Resource Checks
+
+The earlier inventory review did not identify the following resources:
+
+| Resource | Earlier observation | Follow-up |
+|---|---|---|
+| CloudWatch metric alarms | None identified | Confirm whether any were added later. |
+| EventBridge rules | None identified | Check separately from EventBridge Scheduler. |
+| Lambda event source mappings | None identified | Recheck if the architecture changed. |
+| Lambda resource-based policies | None identified on the two reviewed functions | Recheck before teardown. |
+| SNS topics | Inventory not verified | Check whether any notification topics were created. |
+
+These are inventory observations, not confirmation that the resources do not exist today.
+
+## 7. Cost-Control and Teardown Recommendations
+
+The following steps are recommended after the final demonstration and with team approval.
+
+### 7.1 EC2 dashboard
+
+- Stop the EC2 instance when the dashboard is not required.
+- Check whether an Elastic IP or other public IPv4 allocation remains associated.
+- Review the EBS volume and snapshot storage.
+- Do not delete the EBS volume until the team confirms that the dashboard and any required files have been backed up.
+- Terminate the instance only after the team approves permanent teardown.
+
+### 7.2 Lambda functions and EventBridge
+
+- Disable the EventBridge schedule if scheduled executions are no longer required.
+- Confirm that the schedule is no longer invoking its target.
+- Retain the Lambda functions until the team confirms that the final deployment no longer needs them.
+- Remove unused functions only after confirming that no schedule or other resource depends on them.
+
+### 7.3 ECR
+
+- Review stored container images.
+- Retain the image required for redeployment or final project review.
+- Remove obsolete images only after checking their dependencies and retention requirements.
+
+### 7.4 CloudWatch
+
+- Review log groups and retention periods.
+- Retain logs required for the final demonstration, troubleshooting, or project evidence.
+- Avoid indefinite retention of unnecessary test logs.
+
+### 7.5 Systems Manager and IAM
+
+- Retain required SecureString parameters while the deployment is active.
+- Do not expose or copy secret values during teardown.
+- Remove unused IAM permissions and roles only after dependent resources have been retired.
+- Confirm that no other project component relies on a role or parameter before deleting it.
+
+### 7.6 AWS Budget
+
+- Keep the budget and billing notifications active while resources remain in the account.
+- Review the final charges after shutdown.
+- Do not assume that disabling a schedule or stopping EC2 removes all ongoing charges.
+
+---
+
+## 8. Teardown Checklist
+
+Complete this checklist only after the final demonstration and team approval.
+
+- [ ] Confirm with the team and mentors that teardown is approved.
+- [ ] Record the final AWS resource inventory.
+- [ ] Stop the EC2 dashboard instance when it is no longer needed.
+- [ ] Review and confirm the EBS volume and snapshot requirements.
+- [ ] Review public IPv4 and Elastic IP allocations.
+- [ ] Disable unused EventBridge schedules.
+- [ ] Confirm that no scheduled Lambda executions are still required.
+- [ ] Review and retire unused Lambda functions, if approved.
+- [ ] Review and clean up obsolete ECR images.
+- [ ] Review CloudWatch log retention.
+- [ ] Review unused SSM parameters and IAM permissions.
+- [ ] Confirm whether any SNS topics or other resources need cleanup.
+- [ ] Review the final Cost Explorer and billing information.
+- [ ] Record the resources retained and the resources removed.
+
+## 9. Redeployment Considerations
+
+If the project needs to be demonstrated or redeployed later, the team should retain:
+
+- The GitHub repository and deployment documentation.
+- The required Lambda deployment image in ECR.
+- The configuration and SSM parameter path documentation.
+- The Lambda handler and environment configuration instructions.
+- The EventBridge schedule configuration.
+- The EC2 dashboard setup and startup instructions.
+- The required IAM role and permission documentation.
+
+The EC2 dashboard can be restarted if the instance and its storage are retained. Its public IPv4 address should be checked after startup.
+
+The Lambda functions and their supporting resources can be redeployed or re-enabled according to the team's deployment instructions.
+
+Private keys and secret values must remain securely managed and must not be committed to the repository.
+
+## 10. Final Observations
+
+The City Air Tracker deployment uses a combination of serverless processing and a small EC2 instance for the Streamlit dashboard.
+
+The main resources to monitor for ongoing costs are:
+
+1. EC2 compute while the dashboard instance is running.
+2. EBS storage, including storage attached to stopped instances.
+3. Public IPv4 addresses.
+4. ECR container image storage.
+5. CloudWatch log ingestion and retention.
+6. Lambda and EventBridge usage.
+7. Any additional resources identified during the final inventory.
+
+The most immediate cost-control measure is to stop the EC2 dashboard instance when it is not needed. The team should then review persistent storage, public IP allocations, schedules, logs, and container images before considering permanent deletion.
+
+**Final status:** This document consolidates the earlier AWS cost review with the latest documented EC2 dashboard setup and startup instructions. The final resource status, current billing, and completion of teardown actions must be verified in the AWS console. No teardown action is recorded as completed by this document.
