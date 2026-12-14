@@ -7,7 +7,7 @@ import os
 import pandas as pd
 import numpy as np
 import plotly.express as px
-from datetime import datetime
+from datetime import datetime, timezone
  
 
 @st.cache_data(ttl=1800)
@@ -808,15 +808,23 @@ def make_dashboard():
     # --------------------------------------------------------
     
     st.subheader("🔮 Air Pollutant Predictions")
+    pred_cols_1_poll = ['co', 'no', 'no2', 'o3']
+    pred_cols_2_poll = ['so2', 'pm2_5', 'pm10', 'nh3']
     if len(selected_cities) != 1:
         st.info("Please select only one city to display the pollutant predictions.")
-    # 'co', 'no', 'no2', 'o3', 'so2', 'pm2_5', 'pm10', 'nh3'
     else:
-        pred_col1, pred_col2, pred_col3, pred_col4 = st.columns(4)
-        pred_col1.metric(
-            'Prediction of Carbon Monoxide (CO)'
-            f"{fetch_or_predict(selected_cities[0], "co", datetime.now())}"
-        )
+        pred_cols_1 = st.columns(4)
+        for i, poll in enumerate(pred_cols_1_poll):
+            pred_cols_1[i].metric(
+                f'Prediction of {poll.replace("_", ".").upper()}',
+                f"{round(fetch_or_predict(selected_cities[0], poll, datetime.now(tz=timezone.utc)), 2)}"
+            )
+        pred_cols_2 = st.columns(4)
+        for i, poll in enumerate(pred_cols_2_poll):
+            pred_cols_2[i].metric(
+                f'Prediction of {poll.replace("_", ".").upper()}',
+                f"{round(fetch_or_predict(selected_cities[0], poll, datetime.now(tz=timezone.utc)), 2)}"
+            )
 
 
     st.divider()
