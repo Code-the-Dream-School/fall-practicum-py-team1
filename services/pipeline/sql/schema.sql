@@ -114,3 +114,25 @@ CREATE TABLE IF NOT EXISTS public.air_pollution_enrichment (
     CONSTRAINT air_pollution_enrichment_unique_record
         UNIQUE (latitude, longitude, "timestamp", prompt_version)
 );
+
+CREATE TABLE IF NOT EXISTS public.air_pollution_prediction (
+    city TEXT NOT NULL,
+    latitude DOUBLE PRECISION NOT NULL,
+    longitude DOUBLE PRECISION NOT NULL,
+    "timestamp" TIMESTAMPTZ NOT NULL,
+    predicted_co DOUBLE PRECISION,
+    predicted_no DOUBLE PRECISION,
+    predicted_no2 DOUBLE PRECISION,
+    predicted_o3 DOUBLE PRECISION,
+    predicted_so2 DOUBLE PRECISION,
+    predicted_pm2_5 DOUBLE PRECISION,
+    predicted_pm10 DOUBLE PRECISION,
+    predicted_nh3 DOUBLE PRECISION,
+    CONSTRAINT air_pollution_prediction_unique_record
+        UNIQUE (latitude, longitude, "timestamp"),
+    FOREIGN KEY (latitude, longitude, "timestamp")
+    REFERENCES public.air_pollution_gold(latitude, longitude, "timestamp")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_air_pollution_prediction_location_timestamp
+    ON public.air_pollution_gold (latitude, longitude, "timestamp");
