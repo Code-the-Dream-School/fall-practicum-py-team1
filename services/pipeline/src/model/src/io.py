@@ -87,6 +87,15 @@ def load_model_with_metadata(pollutant: str):
     meta = None
     model_meta_path = MODELS_DIR / "models" / f"{pollutant}_meta.json"
     model_path = MODELS_DIR / "models" / f"{pollutant}.txt"
+
+    logger.info(f"Loading model: {model_path.resolve()}")
+    logger.info(f"File size: {model_path.stat().st_size}")
+    logger.info(f"LightGBM version: {lgb.__version__}")
+
+    booster = lgb.Booster(model_file=str(model_path))
+
+    logger.info(f"Loaded trees: {booster.num_trees()}")
+    
     if not model_meta_path.exists():
         logger.error(f"{model_meta_path} not exists, training has to be done first")
         return booster, meta
@@ -94,7 +103,7 @@ def load_model_with_metadata(pollutant: str):
         logger.error(f"{model_path} not exists, training has to be done first")
         return booster, meta
     with open(model_meta_path, "r") as f:
-            meta = json.load(f)
+        meta = json.load(f)
     booster = lgb.Booster(model_file=str(model_path))
     
     return booster, meta

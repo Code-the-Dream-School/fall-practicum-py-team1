@@ -2,10 +2,12 @@ from sqlalchemy import event
 import streamlit as st
 from dotenv import load_dotenv
 from supabase import create_client
+from model.src.predict import fetch_or_predict
 import os
 import pandas as pd
 import numpy as np
 import plotly.express as px
+from datetime import datetime
  
 
 @st.cache_data(ttl=1800)
@@ -739,7 +741,7 @@ def make_dashboard():
         return
 
     # --------------------------------------------------------
-    # 6. KEY PERFORMANCE INDICATORS (KPIs)
+    # 6a. KEY PERFORMANCE INDICATORS (KPIs)
     # --------------------------------------------------------
 
     # Display the main air quality summary section.
@@ -801,6 +803,23 @@ def make_dashboard():
 
     st.divider()
 
+    # --------------------------------------------------------
+    # 6b. 24H POLLUTANTS PREDICTION
+    # --------------------------------------------------------
+    
+    st.subheader("🔮 Air Pollutant Predictions")
+    if len(selected_cities) != 1:
+        st.info("Please select only one city to display the pollutant predictions.")
+    # 'co', 'no', 'no2', 'o3', 'so2', 'pm2_5', 'pm10', 'nh3'
+    else:
+        pred_col1, pred_col2, pred_col3, pred_col4 = st.columns(4)
+        pred_col1.metric(
+            'Prediction of Carbon Monoxide (CO)'
+            f"{fetch_or_predict(selected_cities[0], "co", datetime.now())}"
+        )
+
+
+    st.divider()
     
     # --------------------------------------------------------
     # 7. AQI TREND OVER TIME
