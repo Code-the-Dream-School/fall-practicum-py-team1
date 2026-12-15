@@ -807,7 +807,7 @@ def make_dashboard():
     # 6b. 24H POLLUTANTS PREDICTION
     # --------------------------------------------------------
     
-    st.subheader("🔮 Air Pollutant Predictions")
+    st.subheader("🔮 Air Pollutant Predictions 24 hours in the future")
     pred_cols_1_poll = ['co', 'no', 'no2', 'o3']
     pred_cols_2_poll = ['so2', 'pm2_5', 'pm10', 'nh3']
     if len(selected_cities) != 1:
