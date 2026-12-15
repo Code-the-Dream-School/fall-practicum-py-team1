@@ -1,14 +1,20 @@
 
+### Section No 1 ###
+
+
 # ***1. How to Start the Dashboard (Detailed Instructions)***
 
-This section explains how to start the Air Pollution Dashboard whenever you want to use it.
+This section explains how to start the Air Pollution Dashboard whenever you want to use it.including how to keep it running when your laptop is turned off.
+
+The dashboard is hosted on an AWS EC2 Ubuntu server and managed by a Linux service called systemd.
+Once the EC2 instance starts, systemd automatically starts the Streamlit dashboard in the background. You do not need to manually run the Streamlit command every time.
 
 There are two environments involved:
 
 - Local computer (Windows): Used to connect to AWS EC2 using your `.pem` SSH key.
 - AWS EC2 Ubuntu server: Contains the project files, Python virtual environment, dependencies, and dashboard.
 
-All Python and Streamlit commands must be executed inside the EC2 Ubuntu terminal.
+All Linux, Python, and systemd commands must be executed inside the EC2 Ubuntu terminal.
 
 ## ***Step 1: Open AWS EC2 in Your Browser***
 
@@ -27,6 +33,8 @@ If the instance is stopped:
 - Click Instance state.
 - Select Start instance.
 - Wait until its state becomes Running.
+
+- Important: Do not stop or terminate the EC2 instance while you want the dashboard to remain accessible.
 
 ## ***Step 2: Download Your PEM Key and Connect to Your EC2 Ubuntu Server***
 
@@ -80,7 +88,7 @@ You should see a terminal window similar to:
 PS C:\Users\YourUsername>
 ```
 
-**Important:** Do not run the following commands inside your project's VS Code terminal or the AWS browser console. These connection commands are executed on your local Windows computer.
+**Important:** Do not run the following commands inside your project's VS Code terminal or the AWS browser console. These connection commands are executed on your local Windows computer. SSH connection commands are executed on your local Windows computer. Linux and systemd commands are executed after connecting to Ubuntu.
 
 ### ***Part C: Navigate to the Downloads Folder***
 
@@ -92,7 +100,9 @@ In PowerShell, execute:
 cd "$HOME\Downloads"
 ```
 
-To check whether your PEM file is present, execute:
+To check whether your PEM file is present, 
+
+In PowerShell, execute:
 
 ```powershell
 dir *.pem
@@ -104,33 +114,25 @@ You should see:
 
 If you do not see the file, locate where you saved it and navigate to that folder instead.
 
-### ***Part D: Connect to the EC2 Ubuntu Server***
-
-| Setting | Select |
-|---|---|
-| Connection method | EC2 Instance Connect |
-| Network | Public subnet access |
-| Public IP | Check the latest address in AWS Console |
-| Username | `ubuntu` |
-| SSH port | `22` |
-
-**Important: Public IP Address Changes**
+### ***Part D: Find the Current Public IP Address***
 
 Our EC2 instance uses an automatically assigned public IPv4 address.
-
-The public IP address is released when the instance is stopped. When the instance starts again, AWS may assign a different public IP address.
+The public IP address may change when the instance is stopped and started again.
 
 To find the latest IP:
 
-- Open AWS EC2.
-- Navigate to Instances → Instances.
-- Select City-air-tracker-streamlit-dashboard.
-- Locate the Public IPv4 address field.
-- Copy the current IP address.
+-  Open AWS EC2.
+-  Navigate to Instances → Instances.
+-  Select City-air-tracker-streamlit-dashboard.
+-  Locate the Public IPv4 address field.
+-  Copy the current IP address.
 
-**Connect using Windows PowerShell and PEM Key**
+-  Important: Always use the latest public IP address after restarting the instance.
+
+### *** Part E: Connect to the EC2 Ubuntu Server ***
 
 Since PowerShell is already open in your Downloads folder, execute:
+In PowerShell, execute:
 
 ```powershell
 ssh -i "city-air-tracker-streamlit-dashboard-key.pem" ubuntu@YOUR_CURRENT_PUBLIC_IP
@@ -138,137 +140,168 @@ ssh -i "city-air-tracker-streamlit-dashboard-key.pem" ubuntu@YOUR_CURRENT_PUBLIC
 
 For example:
 
-```powershell
-ssh -i "city-air-tracker-streamlit-dashboard-key.pem" ubuntu@3.139.234.129
-```
+- ssh -i "city-air-tracker-streamlit-dashboard-key.pem" ubuntu@3.139.234.129
 
 If your downloaded PEM file has a different name, use its actual filename.
 
 If you see this message on your first connection:
-
-```text
-Are you sure you want to continue connecting (yes/no/[fingerprint])?
-```
-
-Type:
-
-```text
-yes
-```
-
+Are you sure you want to continue connecting (yes/no/[fingerprint])? 
+Verify the server fingerprint and type: "yes".
 If successful, you will see something like:
 
-```text
-Last login: Thu Dec 10 05:05:37 2026 from 172.56.123.155
-ubuntu@ip-172-31-0-193:~$
-```
+- Last login: Sun Dec 13 19:29:58 2026
+- ubuntu@ip-172-31-0-193:~$
 
-You are now connected to your AWS EC2 Ubuntu server.
 
-**Important:** `172.56.123.155` is the private IP coming from AWS when we created the instance. It generates this private IP.
+### *** Step 3: Check the Streamlit Dashboard Service ***
 
-## ***Step 3: Navigate to the Project Root Directory***
+ The dashboard is now managed by systemd.
+ We previously created the service configuration: `/etc/systemd/system/streamlit-dashboard.service`
 
-After connecting, execute:
+ The service is configured to:
 
-```bash
-cd ~/fall-practicum-py-team1
-```
+    Start Streamlit automatically when the EC2 instance boots.
+    Run Streamlit in the background.
+    Restart Streamlit automatically if the application crashes.
+    Continue running even after the SSH connection is closed.
+    Start automatically after an EC2 reboot.
 
-Expected output:
+To check the service status, execute:
+ ` sudo systemctl status streamlit-dashboard `
 
-```bash
-ubuntu@ip-172-31-0-193:~$ cd ~/fall-practicum-py-team1
-ubuntu@ip-172-31-0-193:~/fall-practicum-py-team1$
-```
+ Expected output:
+    
+    `● streamlit-dashboard.service - Streamlit Dashboard `
+    ` Loaded: loaded (/etc/systemd/system/streamlit-dashboard.service; enabled) `
+    ` Active: active (running) `
 
-To verify that you are in the correct directory, execute:
+Expected result: The service should show:
 
-```bash
-pwd
-```
+Active: active (running)
 
-Expected output:
+If the service is already running, no additional startup command is necessary.
+If the Service Is Not Running
 
-```text
-/home/ubuntu/fall-practicum-py-team1
-```
+If the status shows inactive or failed, execute:
+ ` sudo systemctl start streamlit-dashboard `
 
-## ***Step 4: Activate the Python Virtual Environment***
+Then verify again:
+` sudo systemctl status streamlit-dashboard `
 
-The project uses a Python virtual environment named `venv`.
+If it fails again, inspect the logs:
+` sudo journalctl -u streamlit-dashboard -n 80 --no-pager ` 
 
-Activating it ensures that the project uses the installed dependencies.
+Do not manually run another Streamlit instance because the systemd service already manages the application.
 
-Execute:
+### *** Step 4: Check Swap Memory ***
 
-```bash
-source venv/bin/activate
-```
+Our EC2 instance has a configured 2 GB swap file to help reduce the risk of memory exhaustion.
 
-Expected output:
+After starting or restarting the EC2 instance, check memory:
+` free -h `
 
-```bash
-(venv) ubuntu@ip-172-31-0-193:~/fall-practicum-py-team1$
-```
+Check whether swap is active:
+` swapon --show `
 
-## ***Step 5: Check Swap Memory***
+If swap is already active, no additional action is required.
 
-Our EC2 instance has a configured 2 GB swap file to help prevent Streamlit from being terminated because of memory limitations.
+If swap is not active, execute:
+` sudo swapon /swapfile `
 
-Execute:
+Check again:
+` free -h `
 
-```bash
-free -h
-```
+Expected output should show approximately:
+text
 
-If the output shows:
-
-```text
                total        used        free      shared  buff/cache   available
-Mem:           909Mi       314Mi       432Mi       2.7Mi       272Mi       594Mi
-Swap:             0B          0B          0B
-```
-
-**Enable swap memory**
-
-Run this command in your Ubuntu terminal:
-
-```bash
-sudo swapon /swapfile
-```
-
-Execute again:
-
-```bash
-free -h
-```
-
-Expected output:
-
-```text
-               total        used        free      shared  buff/cache   available
-Mem:           909Mi       332Mi       432Mi       2.7Mi       274Mi       586Mi
+Mem:           909Mi       314Mi       399Mi       2.7Mi       306Mi       595Mi
 Swap:          2.0Gi          0B       2.0Gi
-```
 
-## ***Step 6: Run the Streamlit Dashboard***
+Note: Swap is supplementary memory, not a replacement for sufficient physical RAM.
 
-Execute:
+### *** Step 5: Open the Streamlit Dashboard ***
 
-```bash
-streamlit run services/pipeline/src/pipeline/orchestration/dashboard.py --server.address 0.0.0.0
-```
+Once the systemd service shows active (running), open your browser.
 
-Expected output:
+Use the current EC2 public IP address: http://YOUR_CURRENT_PUBLIC_IP:8501
 
-```text
-You can now view your Streamlit app in your browser.
+For example:
 
-  Local URL: http://localhost:8501
-  Network URL: http://172.31.0.193:8501
-  External URL: http://3.139.234.129:8501
-Matching function loaded successfully: True
-```
+http://3.139.234.129:8501
 
-Follow the external link to see the dashboard in your browser.
+The dashboard should now be accessible.
+
+### *** Step 6: Disconnect SSH and Turn Off Your Laptop ***
+
+Once you have confirmed that the dashboard is working:
+
+Return to your Ubuntu SSH terminal.
+Execute:    
+` exit `
+Your SSH connection will close.
+Close PowerShell.
+You can now shut down your Windows laptop.
+
+Important: Disconnecting SSH or shutting down your laptop will not stop the dashboard.
+The dashboard continues running independently on your AWS EC2 instance.
+
+
+### *** Step 7: Verify the Dashboard Is Still Online ***
+
+After disconnecting from SSH:
+
+    Open your dashboard URL in your browser.
+    Confirm that the dashboard is still accessible.
+
+The EC2 instance must remain in the Running state.
+
+Do not select Stop instance or Terminate instance if you want the dashboard to stay online.
+
+
+### Section No 2 ###
+
+### *** Step 1:  How to Stop the Dashboard ***
+
+If you want to temporarily stop the Streamlit dashboard without stopping your EC2 instance, connect to Ubuntu and execute:
+` sudo systemctl stop streamlit-dashboard `
+
+To start it again:
+` sudo systemctl restart streamlit-dashboard `
+
+To check its current status:
+` sudo systemctl status streamlit-dashboard ` 
+
+
+### Section No 3 ###
+
+### *** Important Dashboard Management Commands ***
+
+- Task	                                            Command
+- Check dashboard status                  	` sudo systemctl status streamlit-dashboard `
+- Start dashboard	                        ` sudo systemctl start streamlit-dashboard `
+- Stop dashboard                          	` sudo systemctl stop streamlit-dashboard `
+- Restart dashboard                       	` sudo systemctl restart streamlit-dashboard `
+- View live dashboard logs                	` sudo journalctl -u streamlit-dashboard -f `
+- View recent dashboard logs              	` sudo journalctl -u streamlit-dashboard -n 80 --no-pager `
+- Enable automatic startup	                ` sudo systemctl enable streamlit-dashboard `
+- Disable automatic startup               	` sudo systemctl disable streamlit-dashboard `
+
+
+### Section No 4 ### 
+
+### *** Important Notes ***
+
+    Laptop can be turned off: The dashboard runs on AWS EC2, not on your local computer.
+    SSH can be disconnected: The systemd service continues running after you execute exit.
+    EC2 must remain running: Stopping the EC2 instance makes the dashboard unavailable.
+    Public IP can change: Check the current Public IPv4 address after restarting a stopped instance.
+    Automatic startup: The systemd service starts Streamlit automatically whenever the EC2 instance boots.
+    Automatic restart: If Streamlit crashes, systemd attempts to restart it.
+    AWS costs: EC2 compute charges generally stop while an instance is stopped, but associated storage and some other resources may still incur charges.
+    Network access: The EC2 Security Group must allow inbound TCP traffic on port 8501. For security, restrict access to trusted IP addresses and use HTTPS and authentication for production access.
+
+Final workflow: Start EC2 → Copy current Public IP → Connect using SSH → Check systemd service → Open dashboard → Disconnect SSH → Turn off laptop.
+
+Your dashboard will remain online as long as the EC2 instance is running and the application and its dependencies are healthy.
+
