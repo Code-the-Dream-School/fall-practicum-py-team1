@@ -19,6 +19,12 @@ Use these docs when onboarding to the repo, learning the workflow, reviewing pul
 
 Use these docs when you want to understand system structure, data flow, or dashboard design.
 
+## Deployment
+
+Use these docs for AWS deployment configuration, scheduled execution, and monitoring.
+
+- [AWS EventBridge Schedule and Cloudwatch Logs](./deployment/aws_eventbridge_cloudwatch.md)
+
 ## Reference
 
 Use these docs for field-level details, schemas, and API artifacts.

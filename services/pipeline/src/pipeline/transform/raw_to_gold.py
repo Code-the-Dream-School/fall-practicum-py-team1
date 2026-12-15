@@ -6,8 +6,6 @@ from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import pandas as pd
-from dotenv import load_dotenv
-from supabase import create_client
 logger = logging.getLogger(__name__)
 from core.config import POLLUTANT_COLUMNS, GOLD_TABLE
 from core.io import create_supabase_client, fetch_locations, fetch_raw_records

@@ -15,6 +15,7 @@ logger = logging.getLogger(__name__)
 GOLD_TABLE = "air_pollution_gold"
 ENRICHMENT_TABLE = "air_pollution_enrichment"
 MAX_CONSECUTIVE_FAILURES = 5
+DEFAULT_BATCH_SIZE = 25
 
 GOLD_COLUMNS = (
     "city,latitude,longitude,timestamp,aqi,category,"
@@ -42,15 +43,26 @@ def create_supabase_client():
     return create_client(url, key)
 
 
-def fetch_all_rows(client, table, columns, page_size=1000):
+def fetch_all_rows(
+    client,
+    table,
+    columns,
+    page_size=1000,
+    order_by=None,
+    descending=False,
+):
     """Fetch all rows from a Supabase table using pagination."""
     rows = []
     start = 0
 
     while True:
+        query = client.table(table).select(columns)
+
+        if order_by:
+            query = query.order(order_by, desc=descending)
+
         response = (
-            client.table(table)
-            .select(columns)
+            query
             .range(start, start + page_size - 1)
             .execute()
         )
@@ -153,8 +165,16 @@ def run_enrichment(
     enricher=None,
     model=OPENAI_MODEL,
     prompt_version=PROMPT_VERSION,
+    batch_size=DEFAULT_BATCH_SIZE,
 ):
     """Enrich Gold observations and save results incrementally."""
+
+    if (
+        not isinstance(batch_size, int)
+        or isinstance(batch_size, bool)
+        or batch_size < 1
+    ):
+        raise ValueError("batch_size must be a positive integer.")
 
     if supabase_client is None:
         supabase_client = create_supabase_client()
@@ -166,6 +186,8 @@ def run_enrichment(
         supabase_client,
         GOLD_TABLE,
         GOLD_COLUMNS,
+        order_by="timestamp",
+        descending=True,
     )
 
     existing = fetch_existing_enrichments(
@@ -182,6 +204,7 @@ def run_enrichment(
 
     processed_keys = set()
     consecutive_failures = 0
+    attempted = 0
 
     for record in gold_records:
         key = build_record_key(record, prompt_version)
@@ -197,6 +220,15 @@ def run_enrichment(
         if previous and previous["status"] == "success":
             summary["skipped"] += 1
             continue
+
+        if attempted >= batch_size:
+            logger.info(
+                "Reached enrichment batch limit of %d records",
+                batch_size,
+            )
+            break
+
+        attempted += 1
 
         attempt_count = (
             previous["attempt_count"] if previous else 0
