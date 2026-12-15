@@ -2,10 +2,12 @@ from sqlalchemy import event
 import streamlit as st
 from dotenv import load_dotenv
 from supabase import create_client
+from model.src.predict import fetch_or_predict
 import os
 import pandas as pd
 import numpy as np
 import plotly.express as px
+from datetime import datetime, timezone
  
 
 @st.cache_data(ttl=1800)
@@ -739,7 +741,7 @@ def make_dashboard():
         return
 
     # --------------------------------------------------------
-    # 6. KEY PERFORMANCE INDICATORS (KPIs)
+    # 6a. KEY PERFORMANCE INDICATORS (KPIs)
     # --------------------------------------------------------
 
     # Display the main air quality summary section.
@@ -801,6 +803,31 @@ def make_dashboard():
 
     st.divider()
 
+    # --------------------------------------------------------
+    # 6b. 24H POLLUTANTS PREDICTION
+    # --------------------------------------------------------
+    
+    st.subheader("🔮 Air Pollutant Predictions 24 hours in the future")
+    pred_cols_1_poll = ['co', 'no', 'no2', 'o3']
+    pred_cols_2_poll = ['so2', 'pm2_5', 'pm10', 'nh3']
+    if len(selected_cities) != 1:
+        st.info("Please select only one city to display the pollutant predictions.")
+    else:
+        pred_cols_1 = st.columns(4)
+        for i, poll in enumerate(pred_cols_1_poll):
+            pred_cols_1[i].metric(
+                f'Prediction of {poll.replace("_", ".").upper()}',
+                f"{round(fetch_or_predict(selected_cities[0], poll, datetime.now(tz=timezone.utc)), 2)}"
+            )
+        pred_cols_2 = st.columns(4)
+        for i, poll in enumerate(pred_cols_2_poll):
+            pred_cols_2[i].metric(
+                f'Prediction of {poll.replace("_", ".").upper()}',
+                f"{round(fetch_or_predict(selected_cities[0], poll, datetime.now(tz=timezone.utc)), 2)}"
+            )
+
+
+    st.divider()
     
     # --------------------------------------------------------
     # 7. AQI TREND OVER TIME

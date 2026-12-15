@@ -94,7 +94,7 @@ def load_model_with_metadata(pollutant: str):
         logger.error(f"{model_path} not exists, training has to be done first")
         return booster, meta
     with open(model_meta_path, "r") as f:
-            meta = json.load(f)
+        meta = json.load(f)
     booster = lgb.Booster(model_file=str(model_path))
     
     return booster, meta
